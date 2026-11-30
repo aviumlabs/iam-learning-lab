@@ -22,7 +22,7 @@ spec:
           image: {{ .Values.app.image }}
           command: ["/bin/sh", "-c"]
           args:
-            - cp -a /opt/tomcat/instances/{{ .Values.instanceName }}/conf/. /mnt/conf/
+            - cp -a /opt/tomcat/instances/{{ .Values.tc.instanceName }}/conf/. /mnt/conf/
           volumeMounts:
             - name: conf
               mountPath: /mnt/conf
@@ -31,13 +31,28 @@ spec:
           image: {{ .Values.app.image }}
           workingDir: {{ .Values.app.workingDir }}
           ports:
-            - containerPort: {{ .Values.app.ports.http }}
-            - containerPort: {{ .Values.app.ports.https }}
+            - containerPort: {{ .Values.tc.nonSecurePort }}
+            - containerPort: {{ .Values.tc.securePort }}
           env:
             - name: SSB_HOME
               value: {{ .Values.app.workingDir }}
-            - name: INSTANCE_NAME
-              value: {{ .Values.instanceName }}
+            - name: TC_INSTANCE_NAME
+              value: {{ .Values.tc.instanceName }}
+            # Tomcat Manager environment settings (mirrors tomcat-ant-img's TC_*
+            # contract). TC_HOSTNAME_FQDN is the Kubernetes Service FQDN so the
+            # Manager URL is stable across pod rollouts.
+            - name: TC_NAME
+              value: {{ .Values.tc.name }}
+            - name: TC_INSTANCE_NAME
+              value: {{ .Values.tc.instanceName }}
+            - name: TC_HOSTNAME_FQDN
+              value: {{ .Values.tc.hostnameFqdn }}
+            - name: TC_NON_SECURE_PORT
+              value: {{ .Values.tc.nonSecurePort }}
+            - name: TC_SECURE_PORT
+              value: {{ .Values.tc.securePort }}
+            - name: TC_REMOTE_ADDR_ALLOW
+              value: {{ .Values.tc.remoteAddrAllow | quote }}
             - name: PG_HOST
               value: {{ .Values.db.host | quote }}
             - name: PG_PORT
@@ -54,13 +69,13 @@ spec:
             - name: backup
               mountPath: /opt/backup
             - name: logs
-              mountPath: /opt/tomcat/instances/{{ .Values.instanceName }}/logs
+              mountPath: /opt/tomcat/instances/{{ .Values.tc.instanceName }}/logs
             - name: conf
-              mountPath: /opt/tomcat/instances/{{ .Values.instanceName }}/conf
+              mountPath: /opt/tomcat/instances/{{ .Values.tc.instanceName }}/conf
             - name: secrets-storage
               mountPath: /opt/secrets
             - name: webapps
-              mountPath: /opt/tomcat/instances/{{ .Values.instanceName }}/webapps
+              mountPath: /opt/tomcat/instances/{{ .Values.tc.instanceName }}/webapps
             - name: ssb-data
               mountPath: /opt/tomcat/ssb
             - name: script-volume

@@ -10,9 +10,9 @@ spec:
   ports:
     - name: http
       protocol: TCP
-      port: 8090
-      targetPort: 8090
+      port: {{ .Values.tc.nonSecurePort }}
+      targetPort: {{ .Values.tc.nonSecurePort }}
     - name: https
       protocol: TCP
-      port: 8443
-      targetPort: 8443
+      port: {{ .Values.tc.securePort }}
+      targetPort: {{ .Values.tc.securePort }}

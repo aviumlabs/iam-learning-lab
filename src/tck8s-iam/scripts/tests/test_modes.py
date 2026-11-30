@@ -1,11 +1,11 @@
 """
 Verify the --init and --update high-level modes invoke the underlying
 deployment functions in the correct order with the correct arguments, that
-main() sets TC_HOST to the pod's fully-qualified name, and that the generic
-Tomcat management operations (start_app/stop_app/reload_app/is_app_running)
-are exposed on the public interface of iiqdeptools.py. Also verifies that
---update defaults to NOT extending the schema and that --update-schema
-turns schema extension on.
+main() sets TC_HOSTNAME_FQDN to the Kubernetes Service FQDN for stable routing
+across rollouts, and that the generic Tomcat management operations
+(start_app/stop_app/reload_app/is_app_running) are exposed on the public
+interface of iiqdeptools.py. Also verifies that --update defaults to NOT
+extending the schema and that --update-schema turns schema extension on.
 """
 import os
 import socket
@@ -45,7 +45,7 @@ if tomcat_img:
 os.environ.setdefault('BACKUP_HOME', '/tmp/iiqbk')
 os.environ.setdefault('SSB_HOME', '/tmp/ssb')
 os.environ.setdefault('CATALINA_BASE', '/tmp/cat')
-os.environ.setdefault('INSTANCE_NAME', 'tck8s-iam')
+os.environ.setdefault('TC_INSTANCE_NAME', 'tck8s-iam')
 os.environ.setdefault('POSTGRES_PASSWORD_FILE', '/tmp/db-secret')
 os.environ.setdefault('SECRETS_HOME', '/tmp/secrets')
 
@@ -55,7 +55,7 @@ from unittest.mock import patch
 import iiqdeptools as iiq
 
 REQUIRED_ENV = [
-    'BACKUP_HOME', 'SSB_HOME', 'CATALINA_BASE', 'INSTANCE_NAME',
+    'BACKUP_HOME', 'SSB_HOME', 'CATALINA_BASE', 'TC_INSTANCE_NAME',
     'POSTGRES_PASSWORD_FILE', 'SECRETS_HOME',
 ]
 
@@ -129,18 +129,26 @@ class TestDeploymentModes(unittest.TestCase):
         mock_deploy.assert_called_once_with(extend_schema=False)
 
 
-class TestTcHost(unittest.TestCase):
-    """main() must set TC_HOST to the pod's fully-qualified name."""
+class TestTcHostname(unittest.TestCase):
+    """main() must set TC_HOSTNAME_FQDN to the Service FQDN for stable routing.
+
+    deptools.get_tomcat_mgr_url() reads TC_HOSTNAME_FQDN (not TC_HOST). The
+    Kubernetes Service FQDN is stable across rollouts, unlike the pod name
+    (socket.getfqdn()), which changes on every rollout. When the deployment has
+    not set TC_HOSTNAME_FQDN, main() falls back to the pod FQDN via setdefault.
+    """
 
     @patch('iiqdeptools.deploy_iiq')
     @patch('iiqdeptools.build_iiq')
     @patch('iiqdeptools.config_iiq')
     @patch('socket.getfqdn', return_value='my-pod.example.com')
-    def test_init_sets_tc_host_to_fqdn(self, mock_getfqdn, mock_config, mock_build, mock_deploy):
+    def test_init_sets_tc_hostname_fqdn_to_fqdn(self, mock_getfqdn, mock_config, mock_build, mock_deploy):
+        # Ensure TC_HOSTNAME_FQDN is unset so the setdefault fallback applies.
+        os.environ.pop('TC_HOSTNAME_FQDN', None)
         # The real _preflight_env runs; all required env vars are seeded above.
         iiq.main(['--init', '-H', 'tck8s-iam-db'])
 
-        self.assertEqual(os.environ['TC_HOST'], 'my-pod.example.com')
+        self.assertEqual(os.environ['TC_HOSTNAME_FQDN'], 'my-pod.example.com')
         mock_getfqdn.assert_called_once()
         self.assertEqual(os.environ['SPTARGET'], 'tck8s-iam')
 

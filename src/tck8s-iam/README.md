@@ -120,6 +120,28 @@ These variables are used to patch the JDBC connection URL during the build proce
 
 ---
 
+### Tomcat Manager Environment Settings (`TC_*`)
+
+The app container inherits the same `TC_*` environment contract as the
+`tomcat-ant-img` container. These are defined in `values.yaml` under the `tc:`
+block and injected into the app container's `env:` by `templates/app-deployment.yaml`.
+
+| Variable | Purpose | Default |
+| :--- | :--- | :--- |
+| `TC_NAME` | Container name / volume prefix (informational in Kubernetes). | `tck8s-iam` |
+| `TC_INSTANCE_NAME` | Tomcat instance name (`jvmRoute` and instance log prefix). Must match the instance directory (e.g. `.../instances/tc1`). | `tc1` |
+| `TC_HOSTNAME_FQDN` | Virtual host for the Tomcat Manager. Set to the **Kubernetes Service** FQDN so the Manager URL is stable across pod rollouts (the pod name changes every rollout). | `tck8s-iam-service.tck8s-iam.svc.cluster.local` |
+| `TC_NON_SECURE_PORT` | HTTP connector port (must be > 1024). | `8090` |
+| `TC_SECURE_PORT` | HTTPS connector port (must be > 1024). | `8443` |
+| `TC_REMOTE_ADDR_ALLOW` | Comma-separated `RemoteAddrValve` allow list (CIDRs/patterns). Allow loopback and the Kubernetes **pod network CIDR** (`CALICO_IPV4POOL_CIDR` for Calico). The Docker bridge network (`172.17.0.0/16`) does NOT exist in Kubernetes. | `127.0.0.0/8,10.1.0.0/16` |
+
+**`TC_HOSTNAME_FQDN` matters most.** It must match the Tomcat `Host` element and
+the keystore `keyAlias` so the Manager responds on the configured virtual host.
+Use the Service FQDN (stable across rollouts), not the pod name. Update it in
+`values.yaml` when you change the Service name or namespace.
+
+---
+
 ## 🔗 Connection Details
 
 - **Internal Database Host:** `tck8s-iam-db`

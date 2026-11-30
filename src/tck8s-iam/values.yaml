@@ -1,7 +1,31 @@
 # Global Settings
 appName: tck8s-iam
-instanceName: tc1
 project_root: /iam-learning-lab/src/tck8s-iam
+
+# Tomcat Manager environment settings. These mirror the TC_* contract used by
+# the tomcat-ant-img container (see tomcat-ant-img/.env and its README). They
+# are injected into the app container's env by app-deployment.yaml.
+tc:
+  # Docker container name / volume prefix (informational in Kubernetes; pod
+  # names are managed by the cluster).
+  name: tck8s-iam
+  # Tomcat instance name (jvmRoute and instance log prefix). Must match the
+  # instance directory, e.g. .../instances/tc1.
+  instanceName: tc1
+  # Virtual host for the Tomcat Manager. Use the Kubernetes Service FQDN so the
+  # Manager URL is stable across pod rollouts (the pod name changes every
+  # rollout). The Tomcat Host element and keystore keyAlias must match this.
+  hostnameFqdn: tck8s-iam-service.tck8s-iam.svc.cluster.local
+  # HTTP/HTTPS connector ports. Must be > 1024 (the container is unprivileged).
+  # Defaults match tomcat-ant-img's TC_NON_SECURE_PORT/TC_SECURE_PORT.
+  nonSecurePort: 8090
+  securePort: 8443
+  # Comma-separated RemoteAddrValve allow list (CIDRs/patterns). Loopback and
+  # the Kubernetes pod network CIDR so the Manager is reachable from pods on
+  # the same cluster. The default Docker bridge network (172.17.0.0/16) does
+  # NOT exist in Kubernetes. Set this to the pod CIDR from your CNI (Calico:
+  # CALICO_IPV4POOL_CIDR).
+  remoteAddrAllow: "127.0.0.0/8,10.1.0.0/16"
 
 # Database Configuration
 db:
@@ -20,10 +44,7 @@ app:
   image: "aviumlabs/tomcat-ant:9.0.123-alpine"
   workingDir: /opt/tomcat/ssb
   replicaCount: 1
-  ports:
-    http: 8080
-    https: 8443
-  
+  # Ports are driven by tc.nonSecurePort / tc.securePort.
   # These are non-sensitive configurations
   #env:
   #  OTHER_VAR: "some_value"

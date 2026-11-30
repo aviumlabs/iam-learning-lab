@@ -1,8 +1,10 @@
-apiVersion: networking.k8s.io/v1
+apiVersion: networking.kubernetes.io/v1
 kind: Ingress
 metadata:
   name: tck8s-iam-ingress
   namespace: tck8s-iam
+  labels:
+    app: tck8s-iam
   annotations:
     traefik.ingress.kubernetes.io/router.tls: "true"
     # Changed from HTTPS to TCP to let the Pod handle the protocol logic
@@ -19,11 +21,11 @@ spec:
           service:
             name: tck8s-iam-service
             port:
-              number: 8443
+              number: {{ .Values.tc.securePort }}
       - path: /identityiq
         pathType: Prefix
         backend:
           service:
             name: tck8s-iam-service
             port:
-              number: 8443
+              number: {{ .Values.tc.securePort }}

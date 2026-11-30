@@ -77,7 +77,7 @@ def _preflight_env():
         'BACKUP_HOME',          # staging/backup directory
         'SSB_HOME',             # SailPoint Security Blueprint source
         'CATALINA_BASE',        # Tomcat base directory
-        'INSTANCE_NAME',        # unique instance name
+        'TC_INSTANCE_NAME',      # Tomcat instance name (unique instance name)
         'POSTGRES_PASSWORD_FILE',  # PostgreSQL credentials (may be *.pgpass)
         'SECRETS_HOME',         # Tomcat RPA credential files
     ]
@@ -89,11 +89,15 @@ def _preflight_env():
 
 def main(argv):
     _preflight_env()
-    inst_name = os.environ.get('INSTANCE_NAME', '')
+    inst_name = os.environ.get('TC_INSTANCE_NAME', '')
     os.environ['SPTARGET'] = inst_name
-    # Resolve the pod's fully-qualified name so the Tomcat Manager URL targets
-    # this instance (deptools.get_tomcat_mgr_url() reads TC_HOST).
-    os.environ['TC_HOST'] = socket.getfqdn()
+    # Resolve the Service FQDN so the Tomcat Manager URL targets a stable
+    # virtual host across rollouts. deptools.get_tomcat_mgr_url() reads
+    # TC_HOSTNAME_FQDN (not TC_HOST); the Kubernetes Service FQDN is stable,
+    # unlike the pod name (socket.getfqdn()), which changes on every rollout.
+    # The deployment sets TC_HOSTNAME_FQDN to the Service FQDN; fall back to the
+    # pod FQDN only when it is not provided.
+    os.environ.setdefault('TC_HOSTNAME_FQDN', socket.getfqdn())
     
     # main program
     help_text = """iiqdeptools.py [-h|--help] [--init] [--update] [--update-schema] [-H|--db-host HOST] [-P|--db-port PORT]
@@ -126,10 +130,10 @@ Low-level options (not required when using a mode; ignored when a mode is given)
   (schema extension is a one-time step performed by --init).
 
 Environment:
-  A preflight check verifies BACKUP_HOME, SSB_HOME, CATALINA_BASE, INSTANCE_NAME,
+  A preflight check verifies BACKUP_HOME, SSB_HOME, CATALINA_BASE, TC_INSTANCE_NAME,
   POSTGRES_PASSWORD_FILE, and SECRETS_HOME are set before any work begins.
-  TC_HOST is set to the pod's fully-qualified name so the Tomcat Manager URL
-  targets this instance.
+  TC_HOSTNAME_FQDN is set to the Kubernetes Service FQDN (stable across rollouts)
+  so the Tomcat Manager URL targets a stable virtual host, not the pod name.
 
 Tomcat management (delegated to deptools.py; exposed on iiq's public interface):
   start_app(APP)      Start a deployed web application (e.g. start_app('identityiq'))
@@ -262,7 +266,7 @@ def build_iiq(war: bool = True, db_host: str = 'db', db_port: str = '5432'):
     """
     ssb_home = os.environ['SSB_HOME']
     cat_base = os.environ['CATALINA_BASE']
-    inst_name = os.environ['INSTANCE_NAME']
+    inst_name = os.environ['TC_INSTANCE_NAME']
     os.environ['SPTARGET'] = inst_name
     #build = get_build_script()
     initialize_sphome()
@@ -423,7 +427,7 @@ def copy_update_iiq_properties(db_host: str = 'db', db_port: str = '5432'):
     print("Copying IdentityIQ property files...")
 
     ssb_home = os.environ['SSB_HOME']
-    inst_name = os.environ['INSTANCE_NAME']
+    inst_name = os.environ['TC_INSTANCE_NAME']
     
     src_iiq = os.path.join(ssb_home, 'sandbox.iiq.properties')
     src_log4j2 = os.path.join(ssb_home, 'sandbox.log4j2.properties')
@@ -470,7 +474,7 @@ def copy_update_iiq_properties(db_host: str = 'db', db_port: str = '5432'):
 
 
 def get_build_script() -> str:
-    os.environ['SPTARGET'] = os.environ['INSTANCE_NAME']
+    os.environ['SPTARGET'] = os.environ['TC_INSTANCE_NAME']
     ssb_home = os.environ['SSB_HOME']
     build_script = os.path.join(ssb_home, 'build.sh')
     if not os.path.exists(build_script):
@@ -573,7 +577,7 @@ def update_log4j2_properties(log4j2_prop_path: str):
 
     # Update the log4j2 properties to write logs to the instance logs directory
     match_term = r'env:TC_INSTANCE'
-    replace_term = r'env:INSTANCE_NAME'
+    replace_term = r'env:TC_INSTANCE_NAME'
 
     with open(log4j2_properties_path, 'r') as f:
         log4j2_properties = f.read()

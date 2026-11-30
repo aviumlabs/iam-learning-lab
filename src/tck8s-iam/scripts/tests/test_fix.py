@@ -17,7 +17,7 @@ def update_log4j2_properties(log4j2_prop_path):
     with open(log4j2_prop_path, 'r') as f:
         log4j2_properties = f.read()
     match_term = r'env:TC_INSTANCE'
-    replace_term = r'env:INSTANCE_NAME'
+    replace_term = r'env:TC_INSTANCE_NAME'
     log4j2_properties = re.sub(match_term, replace_term, log4j2_properties)
     with open(log4j2_prop_path, 'w') as f:
         f.write(log4j2_properties)
@@ -25,7 +25,7 @@ def update_log4j2_properties(log4j2_prop_path):
 def copy_update_iiq_properties(db_host, db_port):
     ssb_home = os.environ['SSB_HOME']
     cat_base = os.environ['CATALINA_BASE']
-    inst_name = os.environ['INSTANCE_NAME']
+    inst_name = os.environ['TC_INSTANCE_NAME']
     
     src_iiq = os.path.join(ssb_home, 'sandbox.iiq.properties')
     dest_iiq = os.path.join(cat_base, inst_name + '.iiq.properties')

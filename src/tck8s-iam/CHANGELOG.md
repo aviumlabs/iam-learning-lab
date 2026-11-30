@@ -5,6 +5,41 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.10] - 2026-11-30
+### Added
+- Incorporated the `tomcat-ant-img` `TC_*` environment contract into the
+  Kubernetes deployment. Added `TC_NAME`, `TC_INSTANCE_NAME`,
+  `TC_HOSTNAME_FQDN`, `TC_NON_SECURE_PORT`, `TC_SECURE_PORT`, and
+  `TC_REMOTE_ADDR_ALLOW` to the app container's `env:` (via a new `tc:` block in
+  `values.yaml` and `templates/app-deployment.yaml`).
+
+### Changed
+- Set `TC_HOSTNAME_FQDN` to the Kubernetes **Service** FQDN (stable across pod
+  rollouts) instead of the pod name. The Tomcat Manager URL now targets a stable
+  virtual host.
+- Removed the unused top-level `instanceName` and `app.ports` values; ports and
+  the instance name are now driven by `tc.nonSecurePort` / `tc.securePort` and
+  `tc.instanceName`.
+- Aligned the default `tc.nonSecurePort` with tomcat-ant-img's
+  `TC_NON_SECURE_PORT` (8090). The app container ports, Service ports, and Ingress
+  port are now all parameterized from the same `tc.nonSecurePort` / `tc.securePort`
+  values so they stay in sync. Moved `ingress.yaml` into `templates/` so its port
+  can reference the same values.
+- Fixed `iiqdeptools.py`: it previously set `TC_HOST` (which `deptools.py` does
+  not read). It now sets `TC_HOSTNAME_FQDN` (the variable `deptools.py` reads) via
+  `os.environ.setdefault`, falling back to the pod FQDN when the deployment has
+  not set it.
+- Updated `scripts/tests/test_modes.py` to assert that `main()` sets
+  `TC_HOSTNAME_FQDN` to the pod FQDN.
+- Documented the `TC_*` settings in `README.md`.
+- Replaced the `INSTANCE_NAME` environment variable with `TC_INSTANCE_NAME`
+  throughout `iiqdeptools.py` (preflight check, `SPTARGET`, staging file names,
+  and the log4j2 `env:TC_INSTANCE` → `env:TC_INSTANCE_NAME` replacement). This
+  makes `TC_INSTANCE_NAME` the single source of truth for the instance identity,
+  eliminating the duplicate env var. The SSB `sandbox.log4j2.properties` template
+  already uses the `env:TC_INSTANCE` placeholder, so the replacement resolves it
+  to `env:TC_INSTANCE_NAME` (what Tomcat reads).
+
 ## [1.0.9] - 2026-11-18
 ### Added
 - Added `--update-schema` option to `iiqdeptools.py`. `--update` now supports
