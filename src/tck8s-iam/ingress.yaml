@@ -4,9 +4,9 @@ metadata:
   name: tck8s-iam-ingress
   namespace: tck8s-iam
   annotations:
-    nginx.ingress.kubernetes.io/backend-protocol: "HTTPS"
-    # Since Traefik is installed, we use its class
     traefik.ingress.kubernetes.io/router.tls: "true"
+    # Changed from HTTPS to TCP to let the Pod handle the protocol logic
+    traefik.ingress.kubernetes.io/backend-protocol: "TCP"
 spec:
   ingressClassName: traefik
   rules:
@@ -19,4 +19,11 @@ spec:
           service:
             name: tck8s-iam-service
             port:
-              number: 32443
+              number: 8443
+      - path: /identityiq
+        pathType: Prefix
+        backend:
+          service:
+            name: tck8s-iam-service
+            port:
+              number: 8443

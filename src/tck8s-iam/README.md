@@ -78,18 +78,31 @@ The application is exposed externally via **Traefik Ingress**. You can access it
 
 ---
 
-## 🔄 Hot-Loop Development
+## 🚦 Deployment Modes
 
-This project is optimized for rapid iteration. You can modify the application logic in the `ssb` folder and see changes in real-time without restarting your pods.
+Once the stack is up, the `iiqdeptools.py` entrypoint drives IdentityIQ lifecycle
+operations. Two high-level modes are available:
 
-### The Workflow
-1. Modify files in the `ssb` directory.
-2. Trigger a build and hot-reload:
-   ```bash
-   cd ssb
-   ./build.sh
-   ```
-*The `build.sh` script compiles the changes and signals Tomcat to reload the application context immediately.*
+```bash
+# Full initialization: configure, build the WAR, deploy, and extend the schema.
+python3 scripts/iiqdeptools.py --init -H tck8s-iam-db
+
+# Redeploy a new release (build WAR + deploy only; schema is NOT re-extended).
+python3 scripts/iiqdeptools.py --update -H tck8s-iam-db
+
+# Redeploy a new release AND extend the database schema in the same run.
+python3 scripts/iiqdeptools.py --update --update-schema -H tck8s-iam-db
+```
+
+- `--init` runs the full sequence (config → build WAR → deploy → extend schema)
+  and is equivalent to `--update --update-schema`.
+- `--update` rebuilds and deploys the WAR. It does **not** extend the database
+  schema by default (schema extension is a one-time step performed by `--init`).
+  Pass `--update-schema` to also run the extended schema install.
+- `-H/--db-host` and `-P/--db-port` set the database host and port.
+
+Low-level options (`--config-iiq`, `--backup-db`, `--build-iiq`, `--deploy-iiq`)
+are ignored when a mode is given.
 
 ---
 

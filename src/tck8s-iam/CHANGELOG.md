@@ -5,6 +5,32 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.9] - 2026-11-18
+### Added
+- Added `--update-schema` option to `iiqdeptools.py`. `--update` now supports
+  optionally extending the database schema; not extending the schema remains
+  the default.
+- Documented the `iiqdeptools.py` deployment modes (`--init`, `--update`,
+  `--update-schema`) in `README.md`.
+
+### Changed
+- Consolidated the generic command-execution path in `deptools.py`: `backup_db`,
+  `create_database`, and `load_sql_file` now route through the shared
+  `run_command()` helper instead of inline `subprocess.Popen` calls. Failures
+  are surfaced via `CommandFailedError` (caught by `iiqdeptools.py` and reported
+  as a `FATAL ERROR` with a non-zero exit).
+- Set `TC_HOST` to the pod's fully-qualified name (`socket.getfqdn()`) at the
+  start of `iiqdeptools.py` so `deptools.get_tomcat_mgr_url()` targets this
+  instance.
+- Added an environment preflight check (`_preflight_env()`) that fails fast with
+  a clear error if any required environment variable is missing.
+- Passed `fail_marker="BUILD FAILED"` to all command-execution call sites so a
+  failed build is detected from command output, not just a non-zero exit code.
+
+### Fixed
+- Fixed silent `deploy_war` failures: a non-zero Tomcat Manager exit (previously
+  swallowed) now surfaces as a `FATAL ERROR` with a non-zero exit code.
+
 ## [1.0.8] - 2026-10-19
 ### Added
 - Improved `iiqdeptools.py` with real-time output streaming via `subprocess.Popen` and 'BUILD FAILED' detection in stdout.

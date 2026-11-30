@@ -24,7 +24,40 @@ import sys
 import time
 
 from pathlib import Path
-from deptools import deploy_war, start_app, stop_app, reload_app, is_app_running
+# IdentityIQ deployment operations are implemented here. The generic
+# Tomcat/PostgreSQL deployment primitives live in deptools.py (shipped inside
+# the Tomcat image) and are imported below. Anything IdentityIQ-specific
+# (WAR build orchestration, property-file patching, the iiq console wrapper,
+# schema extension) stays in this file.
+from deptools import (
+    # IdentityIQ deployment + PostgreSQL helpers (moved from this file)
+    deploy_war,
+    backup_db,
+    install_db_schema,
+    normalize_line_endings,
+    run_command,
+    safe_copy,
+    # Generic Tomcat management operations, exposed on iiq's public interface
+    start_app,
+    stop_app,
+    reload_app,
+    is_app_running,
+    # Shared error type
+    CommandFailedError,
+)
+
+# Public interface: the generic Tomcat management operations above are
+# re-exported so callers of iiqdeptools.py can start/stop/reload an app or
+# check whether it is running without depending on deptools.py directly.
+__all__ = [
+    'run_init', 'run_update', 'config_iiq', 'build_iiq', 'deploy_iiq',
+    'install_iiq_extended_schema', 'initialize_iiq', 'initialize_sphome',
+    'copy_update_iiq_properties', 'update_iiq_properties',
+    'update_log4j2_properties', 'get_build_script', 'get_iiq_script',
+    'normalize_line_endings', 'safe_copy', 'main',
+    # Generic Tomcat operations exposed for convenience
+    'start_app', 'stop_app', 'reload_app', 'is_app_running',
+]
 
 
 bk_path = os.environ['BACKUP_HOME']
@@ -34,153 +67,98 @@ logger = logging.getLogger(__name__)
 STAGING_DIR = os.path.join(bk_path, 'iiqbuild')
 
 
-class CommandFailedError(Exception):
-    """Custom exception for command failures."""
-    pass
+def _preflight_env():
+    """Validate that the environment variables iiqdeptools.py requires are set.
 
-
-def setup_pgpass():
-    ssb_path = os.environ['SSB_HOME']
-    pgpass_src = os.path.abspath(os.path.join(ssb_path, '.pgpass'))
-    pgpass_dest = os.path.abspath(os.path.join(STAGING_DIR, '.pgpass'))
-    
-    print(f"DEBUG: pgpass_src = {pgpass_src}")
-    print(f"DEBUG: pgpass_dest = {pgpass_dest}")
-    print(f"DEBUG: STAGING_DIR = {STAGING_DIR}")
-
-    if not os.path.exists(pgpass_src):
-        logger.warning(f"Source .pgpass file not found at {pgpass_src}")
-        print(f"Source .pgpass file not found at {pgpass_src}")
-        return
-
-    with open(pgpass_src, 'r', encoding='utf-8') as f:
-        content = f.read()
-    
-    # Ensure the directory exists
-    os.makedirs(os.path.dirname(pgpass_dest), exist_ok=True)
-
-    with open(pgpass_dest, 'w', encoding='utf-8') as f:
-        f.write(content)
-    
-    os.chmod(pgpass_dest, 0o600)
-    os.chown(pgpass_dest, os.getuid(), os.getgid())
-    
-    os.environ['PGPASSFILE'] = pgpass_dest
-    logger.info(f"Set PGPASSFILE to {pgpass_dest}")
-    print(f"Set PGPASSFILE to {pgpass_dest}")
-
-
-def run_command(cmd, description, cwd=None):
-
+    Raises a clear error (surfaced as FATAL ERROR by main()) if any required
+    variable is missing so failures are not silent.
     """
-    Runs a command, prints output to terminal in real-time, 
-    and logs it. Also checks for 'BUILD FAILED' in output.
-    """
-    logger.info(f"Running {description}...")
-    print(f"Running {description}...")
-    
-    build_failed_by_content = False
-    
-    try:
-        process = subprocess.Popen(
-            cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            bufsize=1,  # Line buffered
-            cwd=cwd
-        )
-        
-        if process.stdout:
-            for line in process.stdout:
-                clean_line = line.rstrip()
-                if clean_line:
-                    print(clean_line)
-                    logger.info(clean_line)
-                    if "BUILD FAILED" in clean_line:
-                        build_failed_by_content = True
-        
-        process.wait()
-        return_code = process.returncode
-        
-        if return_code != 0 or build_failed_by_content:
-            error_msg = f"{description} failed"
-            if build_failed_by_content and return_code == 0:
-                error_msg += " (detected via 'BUILD FAILED' in output)"
-            else:
-                error_msg += f" with exit code {return_code}"
-            
-            logger.error(error_msg)
-            print(error_msg)
-            raise CommandFailedError(error_msg)
-        
-        return return_code
-            
-    except Exception as e:
-        if isinstance(e, CommandFailedError):
-            raise e
-        error_msg = f"Exception during {description}: {str(e)}"
-        logger.error(error_msg)
-        print(error_msg)
-        raise CommandFailedError(error_msg)
-
-
-def normalize_line_endings(dest):
-    with open(dest, 'r', encoding='utf-8') as f:
-        lines = f.readlines()
-    with open(dest, 'w', encoding='utf-8') as f:
-        for line in lines:
-            f.write(line.replace('\r', ''))
-
-def safe_copy(src, dest, is_dir=True):
-    """
-    Helper to copy files or directories with error handling and logging.
-    """
-    try:
-        if is_dir:
-            shutil.copytree(src, dest, dirs_exist_ok=True)
-        else:
-            shutil.copy2(src, dest)
-        logger.info(f"Successfully copied {src} to {dest}")
-    except Exception as e:
-        error_msg = f"Failed to copy {src} to {dest}: {str(e)}"
-        logger.error(error_msg)
-        print(error_msg)
-        raise CommandFailedError(error_msg)
+    required = [
+        'BACKUP_HOME',          # staging/backup directory
+        'SSB_HOME',             # SailPoint Security Blueprint source
+        'CATALINA_BASE',        # Tomcat base directory
+        'INSTANCE_NAME',        # unique instance name
+        'POSTGRES_PASSWORD_FILE',  # PostgreSQL credentials (may be *.pgpass)
+        'SECRETS_HOME',         # Tomcat RPA credential files
+    ]
+    missing = [name for name in required if name not in os.environ]
+    if missing:
+        raise EnvironmentError(
+            "Missing required environment variable(s): " + ", ".join(missing))
 
 
 def main(argv):
+    _preflight_env()
     inst_name = os.environ.get('INSTANCE_NAME', '')
     os.environ['SPTARGET'] = inst_name
-    #setup_pgpass()
+    # Resolve the pod's fully-qualified name so the Tomcat Manager URL targets
+    # this instance (deptools.get_tomcat_mgr_url() reads TC_HOST).
+    os.environ['TC_HOST'] = socket.getfqdn()
     
     # main program
-    help_text = """iiqdeptools.py [-h|--help] [-c|--config-iiq] [-r|--backup-db SCHEMA] 
-                               [-d|--deploy-iiq EXTEND] [-H|--db-host HOST] [-P|--db-port PORT]
-    Options:
-    -h, --help              Show this help message and exit
-    -c, --config-iiq        Configure the IdentityIQ environment
-    -r, --backup-db SCHEMA  Backup the specified database schema
-    -b, --build-iiq  WAR    Build IdentityIQ, pass y if war should be built, n if only the database schema should be extracted.
-    -d, --deploy-iiq EXTEND Build and deploy IdentityIQ, pass y if extended schema 
-                            should be installed.
-    -H, --db-host HOST      Database hostname (default: 'db')
-    -P, --db-port PORT      Database port (default: '5432')
-    """
+    help_text = """iiqdeptools.py [-h|--help] [--init] [--update] [--update-schema] [-H|--db-host HOST] [-P|--db-port PORT]
+
+High-level deployment modes:
+  --init          Initialize the IdentityIQ environment.
+                  Configures IdentityIQ, builds the IdentityIQ WAR, then deploys
+                  IdentityIQ and extends the database schema.
+                  Equivalent to running: -c, -b y, -d y
+  --update        Redeploy a new IdentityIQ release.
+                  Builds the IdentityIQ WAR and deploys it.
+                  Does NOT extend the database schema by default; add
+                  --update-schema to also run the extended schema install.
+                  Equivalent to running: -b y, -d n
+
+Options:
+  -h, --help              Show this help message and exit
+  --init                  Initialize the IdentityIQ environment (configure, build WAR, deploy + extend schema)
+  --update                Redeploy a new IdentityIQ release (build WAR, deploy)
+  --update-schema         Extend the database schema during --update (default: off)
+  -H, --db-host HOST      Database hostname (default: 'db')
+  -P, --db-port PORT      Database port (default: '5432')
+
+Low-level options (not required when using a mode; ignored when a mode is given):
+  -c, --config-iiq        Configure the IdentityIQ environment
+  -r, --backup-db SCHEMA  Backup the specified database
+  -b, --build-iiq [y|n]   Build IdentityIQ; 'y' builds the WAR, 'n' only extracts the DB schema
+  -d, --deploy-iiq [y|n]  Notes:
+  --update rebuilds and deploys the WAR but does NOT extend the database schema
+  (schema extension is a one-time step performed by --init).
+
+Environment:
+  A preflight check verifies BACKUP_HOME, SSB_HOME, CATALINA_BASE, INSTANCE_NAME,
+  POSTGRES_PASSWORD_FILE, and SECRETS_HOME are set before any work begins.
+  TC_HOST is set to the pod's fully-qualified name so the Tomcat Manager URL
+  targets this instance.
+
+Tomcat management (delegated to deptools.py; exposed on iiq's public interface):
+  start_app(APP)      Start a deployed web application (e.g. start_app('identityiq'))
+  stop_app(APP)       Stop a deployed web application
+  reload_app(APP)     Reload a deployed web application
+  is_app_running(APP) Return True if the application is currently running
+"""
 
     db_host = 'db'
     db_port = '5432'
+    mode = None  # 'init' or 'update'
+    update_schema = False  # extend schema during --update (default: off)
     
     command = None
     command_arg = None
 
     try:
-        opts, args = getopt.getopt(argv, "hcr:b:d:H:P:", ["help", "config-iiq", "backup-db=", "build-iiq=", "deploy-iiq=", "db-host=", "db-port="])
+        opts, args = getopt.getopt(argv, "hcr:b:d:H:P:", ["help", "config-iiq", "backup-db=", "build-iiq=", "deploy-iiq=", "db-host=", "db-port=", "init", "update", "update-schema"])
 
         for opt, arg in opts:
             if opt in ('-h', '--help'):
                 print(help_text)
                 sys.exit()
+            elif opt in ('--init',):
+                mode = 'init'
+            elif opt in ('--update',):
+                mode = 'update'
+            elif opt in ('--update-schema',):
+                update_schema = True
             elif opt in ('-c', '--config-iiq'):
                 command = 'config'
             elif opt in ('-r', '--backup-db'):
@@ -200,7 +178,11 @@ def main(argv):
                 print(help_text)
                 sys.exit()
 
-        if command == 'config':
+        if mode == 'init':
+            run_init(db_host, db_port)
+        elif mode == 'update':
+            run_update(db_host, db_port, extend_schema=update_schema)
+        elif command == 'config':
             config_iiq(db_host, db_port)
         elif command == 'backup':
             backup_db(command_arg)
@@ -285,7 +267,6 @@ def build_iiq(war: bool = True, db_host: str = 'db', db_port: str = '5432'):
     #build = get_build_script()
     initialize_sphome()
     os.makedirs(STAGING_DIR, exist_ok=True)
-    #setup_pgpass()
 
     # Prepare properties for Ant in STAGING_DIR
     copy_update_iiq_properties(db_host, db_port)
@@ -302,7 +283,10 @@ def build_iiq(war: bool = True, db_host: str = 'db', db_port: str = '5432'):
 
     # Point Ant to the build.xml in STAGING_DIR
     build_xml = os.path.join(STAGING_DIR, 'build.xml')
-    ant_cmd_args = ['ant', '-d', '-f', build_xml]
+    
+    # With Debug
+    #ant_cmd_args = ['ant', '-d', '-f', build_xml]
+    ant_cmd_args = ['ant', '-f', build_xml]
     #+ ant_overrides
 
     # Copy the supporting IdentityIQ build files and directories
@@ -327,42 +311,90 @@ def build_iiq(war: bool = True, db_host: str = 'db', db_port: str = '5432'):
 
     # Run build clean if previous build is existing 
     if os.path.exists(os.path.join(STAGING_DIR, 'build', 'extract')):
-        run_command(ant_cmd_args + ["clean"], "build clean", cwd=STAGING_DIR)
+        run_command(ant_cmd_args + ["clean"], "build clean", cwd=STAGING_DIR, fail_marker="BUILD FAILED")
 
     if war:
         # Run final WAR build
-        run_command(ant_cmd_args + ["war"], "building war", cwd=STAGING_DIR)
+        run_command(ant_cmd_args + ["war"], "building war", cwd=STAGING_DIR, fail_marker="BUILD FAILED")
         logger.info("IdentityIQ build completed.")
         print("IdentityIQ build completed.")
 
     else:
         # Run build to extract the database schema
-        run_command(ant_cmd_args, "building IdentityIQ", cwd=STAGING_DIR)
+        run_command(ant_cmd_args, "building IdentityIQ", cwd=STAGING_DIR, fail_marker="BUILD FAILED")
         logger.info("IdentityIQ build completed.")
         print("IdentityIQ build completed.")
 
 
 def deploy_iiq(extend_schema: bool = False):
-    ssb_home = os.environ['SSB_HOME']
     logger.info("Preparing deployment...")
     print("Preparing deployment...")
 
     # Deploy the war
     iiq_war_path = os.path.join(STAGING_DIR, 'build', 'deploy', 'identityiq.war')
 
-    if os.path.exists(iiq_war_path):
-        logger.info("Deploying IdentityIQ...")
-        print("Deploying IdentityIQ...")
-        deploy_war(iiq_war_path)
-    
-    else:
+    if not os.path.exists(iiq_war_path):
         raise FileNotFoundError("WAR file not found, unable to deploy IdentityIQ.")
+
+    logger.info("Deploying IdentityIQ...")
+    print("Deploying IdentityIQ...")
+    try:
+        deploy_war(iiq_war_path)
+    except SystemExit as e:
+        # deploy_war exits with code 1 on a Tomcat Manager error; surface it as
+        # a FATAL ERROR rather than a silent non-zero exit.
+        raise CommandFailedError(
+            f"Failed to deploy IdentityIQ (deploy_war exited with code {e.code}).")
 
     # Import the IIQ initialization files
     initialize_iiq("sp.init-custom.xml")
 
     if extend_schema:
         install_iiq_extended_schema()
+
+
+def run_init(db_host: str = 'db', db_port: str = '5432'):
+    """
+    Initialize the IdentityIQ environment.
+
+    Runs the full initialization sequence:
+      1. Configure IdentityIQ (extract the build, update properties, install the
+         base database schema).
+      2. Build the IdentityIQ WAR.
+      3. Deploy IdentityIQ and extend the database schema.
+
+    Equivalent to the command sequence: -c, -b y, -d y.
+    """
+    logger.info("Initializing IdentityIQ environment (--init)...")
+    print("Initializing IdentityIQ environment (--init)...")
+    print("Step 1/3: Configuring IdentityIQ environment...")
+    config_iiq(db_host, db_port)
+    print("Step 2/3: Building IdentityIQ WAR...")
+    build_iiq(war=True, db_host=db_host, db_port=db_port)
+    print("Step 3/3: Deploying IdentityIQ and extending schema...")
+    deploy_iiq(extend_schema=True)
+    print("Initialization complete.")
+
+
+def run_update(db_host: str = 'db', db_port: str = '5432', extend_schema: bool = False):
+    """
+    Redeploy a new IdentityIQ release.
+
+    Rebuilds the IdentityIQ WAR and deploys it. The database schema is NOT
+    extended by default (schema extension is a one-time step performed during
+    --init). Pass extend_schema=True to also run the extended schema install;
+    this is the only way to extend the schema via --update.
+
+    Equivalent to the command sequence: -b y, -d n (or -d y with
+    extend_schema=True).
+    """
+    logger.info("Updating IdentityIQ (--update)...")
+    print("Updating IdentityIQ (--update)...")
+    print("Step 1/2: Building IdentityIQ WAR...")
+    build_iiq(war=True, db_host=db_host, db_port=db_port)
+    print("Step 2/2: Deploying IdentityIQ...")
+    deploy_iiq(extend_schema=extend_schema)
+    print("Update complete.")
 
 
 def install_iiq_extended_schema():
@@ -378,26 +410,12 @@ def install_iiq_extended_schema():
 
     iiq = get_iiq_script()
     if os.path.exists(iiq_wi_path):
-        run_command([iiq, 'extendedSchema'], "extended schema initialization")
+        run_command([iiq, 'extendedSchema'], "extended schema initialization", fail_marker="BUILD FAILED")
 
         # add_identityiq_extensions.postgresql
         # location: $CATALINA_BASE\webapps\identityiq\WEB-INF\database\add_identityiq_extensions.postgresql
         extend_iiq_db_path = os.path.join(iiq_wi_path, 'database', 'add_identityiq_extensions.postgresql')
         install_db_schema(extend_iiq_db_path, database='identityiq')
-
-
-def backup_db(database: str):
-    logger.info("Backup database...")
-    backup_path = os.environ['BACKUP_HOME']
-
-    pg_url = get_postgresql_url(database)
-
-    run_command(['pg_dump',
-                 pg_url,
-                 '-F',
-                 'c',
-                 '-f',
-                 os.path.join(backup_path, f'{database}_backup.dump')], "database backup")
 
 
 def copy_update_iiq_properties(db_host: str = 'db', db_port: str = '5432'):
@@ -451,22 +469,6 @@ def copy_update_iiq_properties(db_host: str = 'db', db_port: str = '5432'):
     normalize_line_endings(dest_target_stg)
 
 
-def create_database(database: str = 'postgres'):
-    pg_url = get_postgresql_url(database)
-
-    # Create the parent database if it does not exist
-    create_database_sql = f'"CREATE DATABASE {database};"'
-
-    psql_command = [
-        'psql',
-        pg_url,
-        '-c',
-        create_database_sql
-    ]
-
-    run_command(psql_command, "database creation")
-
-
 def get_build_script() -> str:
     os.environ['SPTARGET'] = os.environ['INSTANCE_NAME']
     ssb_home = os.environ['SSB_HOME']
@@ -503,67 +505,6 @@ def get_iiq_script() -> str:
         raise FileNotFoundError("IIQ script not found.")
 
 
-def get_postgresql_url(database: str = 'postgres') -> str:
-    # Construct the PostgreSQL connection URL
-    if 'PG_HOST' in os.environ:
-        pg_host = os.environ["PG_HOST"]
-    else:
-        pg_host = os.uname().nodename
-
-    if 'PG_PORT' in os.environ:
-        pg_port = os.environ["PG_PORT"]
-    else:
-        pg_port = '5432'
-
-    if 'PG_USER' in os.environ:
-        pg_user = os.environ["PG_USER"]
-    else:
-        pg_user = 'postgres'
-
-    pg_pass_path = os.environ['POSTGRES_PASSWORD_FILE']
-
-    if not os.path.exists(pg_pass_path):
-        raise FileNotFoundError("PostgreSQL password file not found.")
-
-    pg_pass = None
-    with open(pg_pass_path, 'r') as f:
-        content = f.read().strip()
-        if not pg_pass_path.endswith('.pgpass'):
-            pg_pass = content
-
-    if pg_pass:
-        pg_url = f'postgresql://{pg_user}:{pg_pass}@{pg_host}:{pg_port}/{database}'
-    else:
-        pg_url = f'postgresql://{pg_user}@{pg_host}:{pg_port}/{database}'
-
-    logger.debug(f'DEBUG pg_url...{pg_url}')
-    
-    return pg_url
-    
-
-def get_tomcat_mgr_url() -> str:
-    tls_port = os.environ['TC_SECURE_PORT']
-    #tomcat_host = os.uname().nodename
-    tomcat_fqdn = socket.getfqdn()
-    if not tls_port:
-        tls_port = '8443'
-    tomcat_url = f'https://{tomcat_fqdn}:{tls_port}/manager/text/'
-    return tomcat_url
-
-
-def get_tomcat_credentials(user: str) -> str:
-    user_pass_path = os.path.join(os.environ['SECRETS_HOME'], f'{user}.pass')
-    if os.path.exists(user_pass_path):
-        with open(user_pass_path, 'r') as f:
-            user_pass = f.read().strip()
-        if user_pass:
-            return user_pass
-        else:
-            raise ValueError(f"{user} password file is empty.")
-    else:
-        raise FileNotFoundError(f"{user} password file not found.")
-    
-
 def initialize_iiq(init_file: str = 'init.xml'):
     """
     Run the post-install initialization script to set up IIQ after the WAR 
@@ -587,7 +528,7 @@ def initialize_iiq(init_file: str = 'init.xml'):
         with open(import_inits_path, 'w') as f:
             f.write('import ' + init_xml_path + '\n')
 
-    run_command([iiq, 'console', '-f', import_inits_path], "initialization")
+        run_command([iiq, 'console', '-f', import_inits_path], "initialization", fail_marker="BUILD FAILED")
     logger.info("Initialization completed.")
     print("Initialization completed.")
 
@@ -600,32 +541,6 @@ def initialize_sphome():
         # Set SPHOME environment variable to the path of the deployed IdentityIQ 
         # application
         os.environ['SPHOME'] = sphome
-
-
-def install_db_schema(sql_file: str, database: str = 'postgres'):
-    pg_url = get_postgresql_url(database)
-    
-    if os.path.exists(sql_file):
-        logger.info(f"Loading schema file... {sql_file}")
-        print(f"Loading schema file... {sql_file}")
-        load_sql_file(pg_url, sql_file)
-    else:
-        logger.error(f"Schema file not found...{sql_file}")
-        print(f"Schema file not found... {sql_file}")
-        raise FileNotFoundError(f"SQL file not found.")
-
-
-def load_sql_file(pg_url, sql_file_path):
-    # Load the SQL file into the PostgreSQL database using psql
-    psql_command = [
-        'psql',
-        pg_url,
-        '-f',
-        sql_file_path
-    ]
-
-    run_command(psql_command, "SQL file load")
-    logger.info("SQL file load completed.")
 
 
 def update_iiq_properties(prop_file_path: str, db_host: str, db_port: str):
