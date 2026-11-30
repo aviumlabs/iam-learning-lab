@@ -21,9 +21,9 @@
           	   the quotes above.  Don't remove them and if you edit them test 
           	   several build clean, then build deploy cycles.  --> 
 
-   		<property name="status" type="string" length="450"
+        <property name="status" type="string" length="450"
     		access="sailpoint.persistence.ExtendedPropertyAccessor"
-    		index="spt_identity_status_ci"  />
+                index="spt_identity_status_ci"  />
 		<property name="organization" type="string" length="450"
     		access="sailpoint.persistence.ExtendedPropertyAccessor"
     		index="spt_identity_organization_ci"  />
