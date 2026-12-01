@@ -32,32 +32,12 @@ project_root: /home/user/Development/source/iam-learning-lab/src/tck8s-iam
 EOF
 ```
 
-**B. Create the Namespace**
-```bash
-kubectl create namespace tck8s-iam
-```
-
 ### 2. Secret Provisioning
 
 The application requires sensitive credentials for the database and Tomcat manager. We use a script to ensure these are injected correctly.
 
-**A. Database Root Secret**
-This secret contains the root password required for schema migrations and administrative tasks. It must be named `tck8s-iam-db-secret`.
-```shell
-python3 scripts/setup_secrets.py --name tck8s-iam-db-secret --keys ".secret_db=$(cat ./.secret_db)" -n tck8s-iam
-```
 
-**B. IdentityIQ Schema Secrets**
-These secrets contain the `.pgpass` credentials for the IdentityIQ-specific schemas. It must be named `tck8s-iam-schema-secrets`.
-
-```shell
-python3 scripts/setup_secrets.py --name tck8s-iam-schema-secrets --keys ".pgpass=$(cat ./.pgpass)" -n tck8s-iam 
-```
-
-```bash
-# Replace REPLACE_WITH_PASSWORD with your IdentityIQ credentials (4 lines)
-python3 scripts/setup_secrets.py --name tck8s-iam-schema-secrets --keys ".pgpass=pass1:user1:host1:port1\npass2:user2:host2:port2\npass3:user3:host3:port3\npass4:user4:host4:port4" --namespace tck8s-iam
-```
+> **Note:** The IdentityIQ-specific schema credentials come from `src/ssb/.pgpass`, which is bind-mounted into the app container at runtime. No separate schema secret is required.
 
 ### 3. Deployment
 
@@ -85,14 +65,18 @@ operations. Two high-level modes are available:
 
 ```bash
 # Full initialization: configure, build the WAR, deploy, and extend the schema.
-python3 scripts/iiqdeptools.py --init -H tck8s-iam-db
+iiqdeptools.py --init -H tck8s-iam-db
 
 # Redeploy a new release (build WAR + deploy only; schema is NOT re-extended).
-python3 scripts/iiqdeptools.py --update -H tck8s-iam-db
+iiqdeptools.py --update -H tck8s-iam-db
 
 # Redeploy a new release AND extend the database schema in the same run.
-python3 scripts/iiqdeptools.py --update --update-schema -H tck8s-iam-db
+iiqdeptools.py --update --update-schema -H tck8s-iam-db
 ```
+
+> **Note:** Run the script directly (it is copied into the container at deploy
+> time and is executable). Run from the project root inside the container or via
+> `kubectl exec -it <pod> --`.
 
 - `--init` runs the full sequence (config → build WAR → deploy → extend schema)
   and is equivalent to `--update --update-schema`.
