@@ -42,6 +42,7 @@ db:
 # App Configuration
 app:
   image: "aviumlabs/tomcat-ant:9.0.123-alpine"
+  imagePullPolicy: Always
   workingDir: /opt/tomcat/ssb
   replicaCount: 1
   # Ports are driven by tc.nonSecurePort / tc.securePort.

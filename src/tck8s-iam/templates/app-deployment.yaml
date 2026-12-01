@@ -20,6 +20,7 @@ spec:
       initContainers:
         - name: seed-conf
           image: {{ .Values.app.image }}
+          imagePullPolicy: {{ .Values.app.imagePullPolicy }}
           command: ["/bin/sh", "-c"]
           args:
             - cp -a /opt/tomcat/instances/{{ .Values.tc.instanceName }}/conf/. /mnt/conf/
@@ -29,6 +30,7 @@ spec:
       containers:
         - name: app
           image: {{ .Values.app.image }}
+          imagePullPolicy: {{ .Values.app.imagePullPolicy }}
           workingDir: {{ .Values.app.workingDir }}
           ports:
             - containerPort: {{ .Values.tc.nonSecurePort }}
@@ -36,8 +38,6 @@ spec:
           env:
             - name: SSB_HOME
               value: {{ .Values.app.workingDir }}
-            - name: TC_INSTANCE_NAME
-              value: {{ .Values.tc.instanceName }}
             # Tomcat Manager environment settings (mirrors tomcat-ant-img's TC_*
             # contract). TC_HOSTNAME_FQDN is the Kubernetes Service FQDN so the
             # Manager URL is stable across pod rollouts.
@@ -48,9 +48,9 @@ spec:
             - name: TC_HOSTNAME_FQDN
               value: {{ .Values.tc.hostnameFqdn }}
             - name: TC_NON_SECURE_PORT
-              value: {{ .Values.tc.nonSecurePort }}
+              value: {{ .Values.tc.nonSecurePort | quote }}
             - name: TC_SECURE_PORT
-              value: {{ .Values.tc.securePort }}
+              value: {{ .Values.tc.securePort | quote }}
             - name: TC_REMOTE_ADDR_ALLOW
               value: {{ .Values.tc.remoteAddrAllow | quote }}
             - name: PG_HOST
