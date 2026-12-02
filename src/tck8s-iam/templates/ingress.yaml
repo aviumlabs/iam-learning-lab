@@ -7,8 +7,11 @@ metadata:
     app: tck8s-iam
   annotations:
     traefik.ingress.kubernetes.io/router.tls: "true"
-    # Changed from HTTPS to TCP to let the Pod handle the protocol logic
-    traefik.ingress.kubernetes.io/backend-protocol: "TCP"
+    # Traefik terminates TLS at the ingress (port 80) and forwards plain HTTP to
+    # the Tomcat HTTP connector. Routing to the HTTP port (not the HTTPS port)
+    # avoids TLS verification of the Tomcat self-signed keystore cert, which has
+    # no IP SANs and would otherwise cause Traefik to return HTTP 500.
+    traefik.ingress.kubernetes.io/protocol: "HTTP"
 spec:
   ingressClassName: traefik
   rules:
@@ -21,11 +24,11 @@ spec:
           service:
             name: tck8s-iam-service
             port:
-              number: {{ .Values.tc.securePort }}
+              number: {{ .Values.tc.nonSecurePort }}
       - path: /identityiq
         pathType: Prefix
         backend:
           service:
             name: tck8s-iam-service
             port:
-              number: {{ .Values.tc.securePort }}
+              number: {{ .Values.tc.nonSecurePort }}
