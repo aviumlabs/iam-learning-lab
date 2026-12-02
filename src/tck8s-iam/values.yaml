@@ -25,7 +25,10 @@ tc:
   # the same cluster. The default Docker bridge network (172.17.0.0/16) does
   # NOT exist in Kubernetes. Set this to the pod CIDR from your CNI (Calico:
   # CALICO_IPV4POOL_CIDR).
-  remoteAddrAllow: "127.0.0.0/8,10.1.0.0/16"
+  # Loopback, Calico pod CIDR, and the host network CIDR (where Traefik-terminated
+  # traffic to the Tomcat Manager originates). The last entry is what the Manager's
+  # RemoteCIDRValve sees for deploy requests.
+  remoteAddrAllow: "127.0.0.0/8,10.1.0.0/16,192.168.1.0/24"
 
 # Database Configuration
 db:
