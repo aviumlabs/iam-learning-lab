@@ -47,6 +47,27 @@ Deploy the entire stack using Helm. This will provision the database, the applic
 helm install tck8s-iam ./ -f values.yaml -f values-local.yaml --namespace tck8s-iam
 ```
 
+#### 3a. Ingress `apiVersion` fix
+
+The Ingress resource uses `apiVersion: networking.k8s.io/v1` (the standard
+Kubernetes group), **not** the (erroneous) `networking.kubernetes.io/v1`
+group. If `helm install` fails with
+
+```
+no matches for kind "Ingress" in version "networking.kubernetes.io/v1"
+```
+
+the cluster has not registered the `networking.kubernetes.io/v1` group (e.g.
+Traefik registers only `traefik.io/v1alpha1` and the standard
+`networking.k8s.io/v1`). The fix is already in
+[`templates/ingress.yaml`](templates/ingress.yaml).
+
+#### 3b. Image pull policy
+
+`app.imagePullPolicy` is set to `Always` in `values.yaml`, so a rebuilt
+`aviumlabs/tomcat-ant` image is re-pulled on every `helm install` (rather than
+being skipped as "already present").
+
 ### 4. Verification
 
 Once deployed, verify that the pods are running:
@@ -95,6 +116,14 @@ are ignored when a mode is given.
 ### External Access (Traefik Ingress)
 Instead of using `NodePort`, this project uses **Traefik Ingress** for external traffic. This allows for standard HTTP/HTTPS routing and avoids Kubernetes port range restrictions.
 
+The Traefik ingress terminates TLS at the ingress (port 80) and forwards
+**plain HTTP** to the Tomcat HTTP connector (`tc.nonSecurePort`, default 8090).
+It intentionally does **not** route to the HTTPS connector (`tc.securePort`,
+default 8443): the Tomcat keystore is self-signed with no IP SANs, so
+attempting TLS verification of the backend would cause Traefik to return
+`HTTP 500`. Route to the HTTP port so the application handles the protocol
+logic.
+
 ### Dynamic Database Configuration
 You can dynamically point the application to different PostgreSQL instances by setting the following environment variables in your deployment or Helm values:
 - `PG_HOST`: The hostname of the database (e.g., `tck8s-iam-db`).
@@ -117,7 +146,13 @@ block and injected into the app container's `env:` by `templates/app-deployment.
 | `TC_HOSTNAME_FQDN` | Virtual host for the Tomcat Manager. Set to the **Kubernetes Service** FQDN so the Manager URL is stable across pod rollouts (the pod name changes every rollout). | `tck8s-iam-service.tck8s-iam.svc.cluster.local` |
 | `TC_NON_SECURE_PORT` | HTTP connector port (must be > 1024). | `8090` |
 | `TC_SECURE_PORT` | HTTPS connector port (must be > 1024). | `8443` |
-| `TC_REMOTE_ADDR_ALLOW` | Comma-separated `RemoteAddrValve` allow list (CIDRs/patterns). Allow loopback and the Kubernetes **pod network CIDR** (`CALICO_IPV4POOL_CIDR` for Calico). The Docker bridge network (`172.17.0.0/16`) does NOT exist in Kubernetes. | `127.0.0.0/8,10.1.0.0/16` |
+| `TC_REMOTE_ADDR_ALLOW` | Comma-separated `RemoteAddrValve` allow list (CIDRs/patterns). Allow loopback and the Kubernetes **pod network CIDR** (`CALICO_IPV4POOL_CIDR` for Calico). The Docker bridge network (`172.17.0.0/16`) does NOT exist in Kubernetes. If traffic to the Tomcat Manager is terminated by an ingress (e.g. Traefik) and arrives from the host network, add the host CIDR (see below). | `127.0.0.0/8,10.1.0.0/16,192.168.1.0/24` |
+
+**`TC_REMOTE_ADDR_ALLOW` matters for the Tomcat Manager deploy step.** The
+deploy PUT originates from Traefik on the host, so the host network CIDR must be
+included or the Manager returns `HTTP 403`. The value is injected into the
+Manager's `RemoteCIDRValve` at container startup (only re-written on first run
+or when `configured = false`).
 
 **`TC_HOSTNAME_FQDN` matters most.** It must match the Tomcat `Host` element and
 the keystore `keyAlias` so the Manager responds on the configured virtual host.
