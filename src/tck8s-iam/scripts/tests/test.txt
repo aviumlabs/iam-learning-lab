@@ -1,8 +1,0 @@
-line1
-line2
- 
-
-def safe_copy():
-    pass
-
-line3
