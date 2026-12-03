@@ -6,5 +6,5 @@ metadata:
     app: {{ .Values.appName }}
 data:
   iiqdeptools.py: |
-{{ .Files.Get "scripts/iiqdeptools.py" | indent 4 }}
+{{ .Files.Get "scripts/iam-deptools/src/iiqdeptools.py" | indent 4 }}
 
