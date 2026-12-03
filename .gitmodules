@@ -1,3 +1,3 @@
 [submodule "src/tck8s-iam/scripts/iam-deptools"]
 	path = src/tck8s-iam/scripts/iam-deptools
-	url = file:///home/mkonrad/Development/source/iam-deptools
+	url = https://github.com/aviumlabs/iam-deptools.git
