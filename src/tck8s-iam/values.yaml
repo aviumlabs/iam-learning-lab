@@ -2,6 +2,37 @@
 appName: tck8s-iam
 project_root: /iam-learning-lab/src/tck8s-iam
 
+# Storage Class
+# The chart OWNS the `local-path` StorageClass (rendered from templates/storageclass.yaml)
+# so volume persistence behavior is version-controlled and identical on every install.
+#
+# CRITICAL: reclaimPolicy must be "Retain". When a PVC is deleted, its bound PersistentVolume
+# (and the data on the node) is KEPT. With "Delete" the data is permanently wiped on PVC
+# deletion (e.g. `helm uninstall`, namespace recreation, or an upgrade that renames a PVC).
+#
+# Ownership & lifecycle:
+#   - Deploying the chart creates the SC. It is idempotent: if the SC already exists, Helm
+#     leaves it alone.
+#   - On `helm uninstall` the chart-OWNED SC is removed UNLESS `keep: true`. The underlying
+#     PersistentVolumes retain their data independently of the SC, so data is safe either way.
+#     Keeping the SC (keep: true) makes `helm uninstall` + `helm install` a clean, repeatable
+#     way to prove end-to-end persistence.
+#
+# Migrating EXISTING PersistentVolumes:
+#   Existing PVs do NOT inherit a StorageClass's reclaimPolicy. Run the migration script
+#   AFTER deploying the Retain SC so upgrades preserve data:
+#       ./scripts/migrate_pv_reclaim_policy.sh
+#   (Safe: it only sets reclaimPolicy=Retain; it never deletes anything.)
+sc:
+  enabled: true
+  keep: true
+  name: local-path
+  provisioner: rancher.io/local-path
+  reclaimPolicy: Retain
+  volumeBindingMode: WaitForFirstConsumer
+  allowVolumeExpansion: false
+  isDefault: false
+
 # Tomcat Manager environment settings. These mirror the TC_* contract used by
 # the tomcat-ant-img container (see tomcat-ant-img/.env and its README). They
 # are injected into the app container's env by app-deployment.yaml.

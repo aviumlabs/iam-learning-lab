@@ -1,0 +1,17 @@
+{{- if .Values.sc.enabled }}
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: {{ .Values.sc.name }}
+  annotations:
+    # Never let this become the cluster default; `standard` is the default here.
+    storageclass.kubernetes.io/is-default-class: "false"
+    # Keep this StorageClass on `helm uninstall` (see values.yaml: sc.keep).
+    {{- if .Values.sc.keep }}
+    meta.helm.sh/resource-policy: keep
+    {{- end }}
+provisioner: {{ .Values.sc.provisioner }}
+reclaimPolicy: {{ .Values.sc.reclaimPolicy }}
+volumeBindingMode: {{ .Values.sc.volumeBindingMode }}
+allowVolumeExpansion: {{ .Values.sc.allowVolumeExpansion }}
+{{- end }}
