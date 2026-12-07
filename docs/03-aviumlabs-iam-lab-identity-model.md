@@ -52,13 +52,32 @@ identity model needs to be extended during configuration.
 | Business Unit         | Optional zero or more business units where the identity reports to.    |
 | Department            | The department the identity reports to.                                |
 | Job Title             | The job title of the identity.                                         |
-| Position              | The position number of the identity.                                   |
+| Employee Id           | The HR employee identifier used to trace back to an HR record.         |
 | Email                 | The email address of the identity.                                     |
-| Reports To            | The identity responsible for this identity.                            |
+| Reports To            | The identity responsible for this identity. (Human accounts only.)    |
+| Owner                 | The accountable owner of the identity. (Service accounts only.)       |
+| Purpose               | The purpose of the identity. (Service accounts only.)                 |
+| Environment           | The environment of the identity. (Service accounts only.)             |
 | Location              | Optional zero or more physical/logical locations of the identity.      |
 | Phone Number          | Optional zero or more telephone numbers of the identity.               |
 | Service Date          | The date the identity starts with the organization.                    |
 | Record Date           | The latest date the identity record has been processed by HR.          |
+| Effective Date        | The date the identity becomes effective.                               |
+
+### Reports To vs. Owner
+
+`Reports To` and `Owner` are distinct attributes that serve different axes of 
+an identity and are populated for different identity types:
+
+* **Reports To** (IIQ field `manager`) is the *organizational* relationship 
+  — who the identity reports to in the org hierarchy. It is populated for 
+  **human accounts** and enables delegation (it is a Group Factory attribute, 
+  used to create Manager groups).
+* **Owner** (IIQ field `rpaOwner`, the service-account-specific owner attribute) is the 
+  *accountability* relationship — who is accountable for the identity. It is 
+  populated for **service accounts** (and RPA/bot identities), which have no 
+  org manager but do have an accountable owner. This is the axis that 
+  `Reports To` does not cover, which is why both are retained in the model.
 
 Business unit, Location, and Phone Number as defined in this identity model 
 have their own data models, but are typically defined as single-valued attributes on 
@@ -136,11 +155,11 @@ the [NIST Cybersecurity Framework 2.0](https://www.nist.gov/cyberframework).
 The lab will focus on two `Subcategories`:
 
 * PR.AA-01: Identities and credentials for authorized users, services, and 
-  hardware are **managed** by the organization
+  hardware are **managed** by the organization.
 
 * PR.AA-05: Access permissions, entitlements, and authorizations are defined 
   in a policy, **managed**, enforced, and reviewed, and incorporate the principles 
-  of least privilege and separation of duties 
+  of least privilege and separation of duties.
 
 The lab will not covery hardware from PR.AA-01 or policy from PR.AA-05.
 
@@ -185,24 +204,46 @@ and reporting.
 | Business Unit         | businessUnit          | Y              | Y           | Y                 |
 | Department            | department            | Y              | Y           | Y                 |
 | Job Title             | jobTitle              | Y              | Y           | Y                 |
-| Position              | position              | Y              | Y           | N                 |
+| Employee Id           | employeeId            | Y              | Y           | N                 |
 | Reports To            | manager               | Y (OOTB)       | Y (OOTB)    | Y (OOTB)          |
 | Email                 | email                 | Y (OOTB)       | Y (OOTB)    | N                 |
 | Location              | location              | Y              | Y           | Y                 |
 | Phone Number          | phoneNumber           | Y              | Y           | N                 |
 | Service Date          | serviceDate           | Y              | Y           | N                 |
 | Record Date           | recordDate            | Y              | Y           | N                 |
+| Owner (rpaOwner)      | rpaOwner              | N              | N           | Y                 |
+| Purpose (rpaPurpose)  | rpa_purpose           | N              | N           | N                 |
+| Environment (rpaEnvironment) | rpa_environment | N              | N           | N                 |
+| Effective Date        | effectiveDate         | Y              | Y           | N                 |
 
 
-IIQ Searchable Total: 10  
-IIQ Indexed Total:    10  
-IIQ Group Factory:    5
+IIQ Searchable Total: 16 (Full Model)  [OOTB: 10]
+IIQ Indexed Total: 16 (Full Model)  [OOTB: 6]
+IIQ Group Factory: 7 (Full Model)  [OOTB: 5]
+
+### Physical Column Naming
+
+The Java property name (e.g. `rpaOwner`, `rpaPurpose`, `rpaEnvironment`) is the 
+property used by the Java code. The physical database column name is set 
+explicitly via the `column` attribute in `build.custom.extended-idattrs.xml`.
+
+Service-account-specific attributes use the `rpa_` physical column prefix to 
+avoid colliding with SailPoint built-in properties (notably `owner`, which 
+exists on the base `Identity` object). The `owner` attribute was renamed from 
+`owner` to `rpaOwner` for exactly this reason.
+
+| Attribute    | Java Property | Physical Column   | Index                |
+|--------------|---------------|-------------------|----------------------|
+| Owner        | rpaOwner      | rpa_owner         | spt_identity_owner_ci |
+| Purpose      | rpaPurpose    | rpa_purpose       | spt_identity_purpose_ci |
+| Environment  | rpaEnvironment | rpa_environment   | spt_identity_environment_ci |
+| Effective Date | effectiveDate | effective_date     | spt_identity_effective_date_ci |
 
 With the identity mapping completed, we can now create the identity model in 
 IdentityIQ. 
 
 For the lab, the `example.build.custom.Extend-idAttrs.xml` file 
-has been renamed and modified to create the searchable and indexed attributes 
+has been renamed and modified to create the extended searchable and indexed attributes 
 as part of SSB build. 
 
 
@@ -277,8 +318,8 @@ Select Save
 
 Select Save
 
-  a. Attribute Name: position
-  b. Display Name: avm_position
+  a. Attribute Name: employeeId
+  b. Display Name: avm_employee_id
   c. Select Searchable
 
 Select Save
@@ -309,6 +350,30 @@ Select Save
   c. Select Searchable
 
 Select Save
+
+### Group Factory for `email` and `type`
+
+IdentityIQ supports `email` and `type` as **Group Factory** attributes, but 
+they are not marked as such in the identity mapping table. Marking them as 
+Group Factory allows Groups to be created by email domain or identity type 
+(for example, all identities of type *Service Account*, or all identities in a 
+certain email domain). This is a **manual step** in the IdentityIQ console 
+— it is not automated by the SSB build.
+
+1. Select Gear > Global Settings > Identity Mappings
+2. Select `email`
+   a. Select **Group Factory**
+   Select Save
+3. Select `type`
+   a. Select **Group Factory**
+   Select Save
+
+With `email` and `type` marked as Group Factory, they can now be used as 
+group filter attributes when creating Groups.
+
+> Note: Group Factory is an independent checkbox in Identity Mappings. Any 
+> searchable attribute can be marked as Group Factory; there is no 
+> attribute-type constraint.
 
 The baseline identity model is now configured in IdentityIQ.
 
@@ -399,10 +464,6 @@ description="Make modifications to IdentityExtended.hbm.xml to add extended attr
 <property name="agency" type="string" length="450"
     access="sailpoint.persistence.ExtendedPropertyAccessor"
     index="spt_identity_agency_ci"/>
-`
-
-
-`
 <property name="status" type="string" length="450"
     access="sailpoint.persistence.ExtendedPropertyAccessor"
     index="spt_identity_status_ci"  />
@@ -418,9 +479,9 @@ description="Make modifications to IdentityExtended.hbm.xml to add extended attr
 <property name="jobTitle" type="string" length="450"
     access="sailpoint.persistence.ExtendedPropertyAccessor"
     index="spt_identity_job_title_ci"/>
-<property name="position" type="string" length="450"
+<property name="employeeId" type="string" length="450"
     access="sailpoint.persistence.ExtendedPropertyAccessor"
-    index="spt_identity_position_ci"/>
+    index="spt_identity_employee_id_ci"/>
 <property name="location" type="string" length="450"
     access="sailpoint.persistence.ExtendedPropertyAccessor"
     index="spt_identity_location_ci"/>

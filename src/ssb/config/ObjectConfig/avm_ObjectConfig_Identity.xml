@@ -78,9 +78,13 @@
   <ObjectAttribute displayName="avm_business_unit" editMode="ReadOnly" groupFactory="true" name="businessUnit" namedColumn="true" type="string"/>
   <ObjectAttribute displayName="avm_department" editMode="ReadOnly" groupFactory="true" name="department" namedColumn="true" type="string"/>
   <ObjectAttribute displayName="avm_job_title" editMode="ReadOnly" groupFactory="true" name="jobTitle" namedColumn="true" type="string"/>
-  <ObjectAttribute displayName="avm_position" editMode="ReadOnly" name="position" namedColumn="true" type="string"/>
+  <ObjectAttribute displayName="avm_employee_id" editMode="ReadOnly" name="employeeId" namedColumn="true" type="string"/>
   <ObjectAttribute displayName="avm_location" editMode="ReadOnly" groupFactory="true" multi="true" name="location" type="string"/>
   <ObjectAttribute displayName="avm_phone_number" editMode="ReadOnly" multi="true" name="phoneNumber" type="string"/>
   <ObjectAttribute displayName="avm_service_date" editMode="ReadOnly" name="serviceDate" namedColumn="true" type="string"/>
   <ObjectAttribute displayName="avm_record_date" editMode="ReadOnly" name="recordDate" namedColumn="true" type="string"/>
+  <ObjectAttribute displayName="avm_rpa_owner" editMode="ReadOnly" name="rpaOwner" namedColumn="true" type="string"/>
+  <ObjectAttribute displayName="avm_rpa_purpose" editMode="ReadOnly" name="rpaPurpose" namedColumn="true" type="string"/>
+  <ObjectAttribute displayName="avm_rpa_environment" editMode="ReadOnly" name="rpaEnvironment" namedColumn="true" type="string"/>
+  <ObjectAttribute displayName="avm_effective_date" editMode="ReadOnly" name="effectiveDate" namedColumn="true" type="string"/>
 </ObjectConfig>

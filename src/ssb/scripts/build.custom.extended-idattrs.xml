@@ -36,9 +36,9 @@
 		<property name="jobTitle" type="string" length="450"
     		access="sailpoint.persistence.ExtendedPropertyAccessor"
     		index="spt_identity_job_title_ci"/>
-		<property name="position" type="string" length="450"
+		<property name="employeeId" type="string" length="450"
     		access="sailpoint.persistence.ExtendedPropertyAccessor"
-    		index="spt_identity_position_ci"/>
+    		index="spt_identity_employee_id_ci"/>
 		<property name="location" type="string" length="450"
     		access="sailpoint.persistence.ExtendedPropertyAccessor"
     		index="spt_identity_location_ci"/>
@@ -51,6 +51,18 @@
 		<property name="recordDate" type="string" length="450"
     		access="sailpoint.persistence.ExtendedPropertyAccessor"
     		index="spt_identity_record_date_ci"/>
+		<property name="rpaOwner" type="string" length="450"
+    		access="sailpoint.persistence.ExtendedPropertyAccessor"
+    		index="spt_identity_rpa_owner_ci"/>
+		<property name="rpaPurpose" type="string" length="450" column="rpa_purpose"
+    		access="sailpoint.persistence.ExtendedPropertyAccessor"
+    		index="spt_identity_rpa_purpose_ci"/>
+		<property name="rpaEnvironment" type="string" length="450" column="rpa_environment"
+    		access="sailpoint.persistence.ExtendedPropertyAccessor"
+    		index="spt_identity_rpa_environment_ci"/>
+		<property name="effectiveDate" type="string" length="450"
+    		access="sailpoint.persistence.ExtendedPropertyAccessor"
+    		index="spt_identity_effective_date_ci"/>
 			   
 		  <!-- End of Modify for Extended Attributes. ]]></replacevalue>
 		</replace>
