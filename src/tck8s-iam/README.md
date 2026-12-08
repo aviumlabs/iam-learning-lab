@@ -3,6 +3,22 @@
 A lab-ready Kubernetes SailPoint IdentityIQ deployment running on Apache Tomcat and PostgreSQL.
 
 
+## Agent knowledge
+
+This repo ships an agent reference at [`.agents/agents/AGENTS.md`](.agents/agents/AGENTS.md).
+It is **not** a recipe or agent — it is a reference/guide document for future AI agents
+and delegates working on this stack. Read it first to learn the deployment commands,
+schema constraints, and the deployment gotchas (init-file import order, the
+hostpath-provisioner rolling-restart storm, secret handling, Traefik HTTP routing,
+extended Identity attributes, and submodule handling) without rediscovering them.
+
+To pull the full file into your current session, run:
+
+```sh
+cat .agents/agents/AGENTS.md
+```
+
+
 ## [1]  🚀 New Install
 
 Follow these steps to deploy the service from scratch on a new machine.
@@ -10,7 +26,10 @@ Follow these steps to deploy the service from scratch on a new machine.
 > **Reinstalling?** To wipe all state and start over, run the full teardown-and-reinstall
 > procedure in **Clean Re-install** (after deployment).
 
+
 ### [1.1]  Prerequisite Installation / Configuration
+
+
 
 #### [1.1.1] Install Traefik via Helm                                                                                                                                                                   
 **Add the Traefik Helm repository:**
