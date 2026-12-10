@@ -14,7 +14,9 @@ directory is bind-mounted into the app pod for hot-reloading.
 
 - Working dir: `iam-learning-lab`
 - Charts: `src/tck8s-iam/` (Helm), `src/tcdocker-iam/` (Docker Compose)
-- Shared build tools: `src/tck8s-iam/scripts/iam-deptools` (git **submodule**)
+- Shared build tools: `src/tck8s-iam/scripts/iam-deptools` and
+  `src/tcdocker-iam/scripts/iam-deptools` (both git **submodules**, pinned to
+  the same `iam-deptools` commit)
 - Secrets: `.secret_db` (gitignored), `src/ssb/.pgpass` (gitignored)
 
 ## Deployment commands
@@ -97,8 +99,21 @@ New attributes added: `employeeId` (replaced `position`), `rpaOwner`,
 
 ## Submodule handling
 
-- `src/tck8s-iam/scripts/iam-deptools` is a **submodule**. Commit changes inside
-  it, then commit the parent repo's pointer bump separately.
+Both deployment paths share the same `iam-deptools` submodule, pinned to the
+same commit so they stay in lockstep:
+
+- `src/tck8s-iam/scripts/iam-deptools` — used by the Helm chart. Mounted from
+  the chart's configmap into the app pod.
+- `src/tcdocker-iam/scripts/iam-deptools` — used by the Docker Compose stack.
+  `compose.yaml` binds it into the app container:
+  `../scripts/iam-deptools/src/iiqdeptools.py`.
+
+- Both submodules track `main` via a URL-only `.gitmodules` entry (no pinned
+  commit). They must point at the **GitHub** remote
+  (`https://github.com/aviumlabs/iam-deptools.git`), never a local path —
+  other developers' local paths won't match.
+- Commit changes inside a submodule, then commit the parent repo's pointer bump
+  separately.
 - Pushing to the submodule's `main` while it is checked out on the remote fails
   with `denyCurrentBranch`. Push to a feature branch instead:
   `git push origin main:feature/iam-deptools-import-order`.

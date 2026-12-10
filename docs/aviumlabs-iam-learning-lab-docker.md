@@ -81,6 +81,34 @@ db:5432:identityiqah:identityiqah:<identityiqah-password>
 db:5432:postgres:postgres:<generated-postgres-password>
 ```
 
+## Shared Build Tool (Submodule)
+
+The deployment orchestration script `iiqdeptools.py` lives in a git submodule
+shared across the Docker and Kubernetes deployments:
+
+```
+src/tcdocker-iam/scripts/iam-deptools/src/iiqdeptools.py
+```
+
+- The submodule is pinned to `main` (tracked via a URL-only `.gitmodules`
+  entry). It mirrors the copy under `src/tck8s-iam/scripts/iam-deptools` so
+  both deployment paths stay in lockstep.
+- `compose.yaml` binds the script into the app container:
+
+  ```yaml
+  - ../scripts/iam-deptools/src/iiqdeptools.py:/usr/local/bin/iiqdeptools.py
+  ```
+
+  Note the path: the file is at `scripts/iam-deptools/src/iiqdeptools.py`,
+  not `scripts/iiqdeptools.py`.
+
+- After cloning, initialize the submodule and confirm it is checked out:
+
+  ```shell
+  git submodule update --init --recursive
+  git submodule status
+  ```
+
 ## Initializing the Docker Environment
 
 The base Apache Tomcat image for this project is maintained here:
