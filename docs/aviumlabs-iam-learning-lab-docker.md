@@ -44,6 +44,20 @@ db:5432:identityiqah:identityiqah:<identityiqah-password>
 db:5432:postgres:postgres:<generated-postgres-password>
 ```
 
+The `.pgpass` is generated with the shared `setup_secrets.py` from the **project root**
+(`tcdocker-iam` or `tck8s-iam`). It writes the **shared** `src/ssb/.pgpass` (one
+IdentityIQ `src/ssb`) and the **project-specific** `.secret_db`:
+
+```sh
+python3 scripts/iam-deptools/src/setup_secrets.py --pgpass --keys postgres_password --length 32 --type alphanumeric
+```
+
+- `.secret_db` is written to the project root — independent per deployment.
+- The database host in `.pgpass` is derived from the project directory name
+  (`tcdocker-iam` → `tcdocker-iam-db`, `tck8s-iam` → `tck8s-iam-db`).
+- **Run it from the project root.** If not run from a `tcdocker-iam` / `tck8s-iam`
+  directory, the script fails telling you to run from the project directory.
+
 ## Shared Build Tool (Submodule)
 
 The deployment orchestration script `iiqdeptools.py` lives in a git submodule
