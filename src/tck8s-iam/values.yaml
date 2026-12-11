@@ -95,21 +95,27 @@ volumes:
   db-data:
     size: 20Gi
     storageClassName: local-path
+    accessModes: [ReadWriteOnce]
   tc-iam-backup:
     size: 5Gi
     storageClassName: local-path
+    accessModes: [ReadWriteOnce]
   tc-iam-logs:
     size: 2Gi
     storageClassName: local-path
+    accessModes: [ReadWriteOnce]
   tc-iam-conf:
     size: 1Gi
     storageClassName: local-path
+    accessModes: [ReadWriteOnce]
   tc-iam-secrets:
     size: 1Gi
     storageClassName: local-path
+    accessModes: [ReadWriteOnce]
   tc-iam-webapps:
     size: 5Gi
     storageClassName: local-path
+    accessModes: [ReadWriteOnce]
 
 # PVC Name Suffixes
 pvcSuffixes:

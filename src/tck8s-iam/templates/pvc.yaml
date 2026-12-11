@@ -6,7 +6,9 @@ metadata:
   namespace: {{ $.Release.Namespace }}
 spec:
   accessModes:
-    - ReadWriteOnce
+    {{- range $mode := $size.accessModes }}
+    - {{ $mode | quote }}
+    {{- end }}
   resources:
     requests:
       storage: {{ $size.size }}
