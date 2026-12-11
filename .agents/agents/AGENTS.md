@@ -121,7 +121,19 @@ same commit so they stay in lockstep:
 
 ## Verification
 
+
 ```sh
 git submodule status          # leading space = in sync
 git rev-list --count origin/main..HEAD   # 0 = no local divergence
 ```
+
+## Commit message conventions
+
+Use **Conventional Commits**: `type(scope): subject`.
+
+- Start each message on its own line; keep the subject imperative and under ~50 chars.
+- `type` is one of: `fix`, `feat`, `docs`, `submodules`, `chore`, `wip`.
+- Scope the change to the affected project, e.g. `fix(tcdocker-iam)`, `fix(tck8s-iam)`, or omit when repo-wide.
+- One logical change per commit; write a short body describing *why*, not *what*.
+- Avoid `wip:` for anything you intend to land — reword it before pushing.
+- Commit the submodule's own changes, then commit the parent repo's pointer bump separately.
