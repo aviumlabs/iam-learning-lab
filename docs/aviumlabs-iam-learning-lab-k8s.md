@@ -181,6 +181,77 @@ kubectl describe pod $APP_POD -n tck8s-iam
 kubectl scale deployment tck8s-iam -n tck8s-iam --replicas=0
 ```
 
+## Environment-Specific Overrides (`values-local.yaml`)
+
+`values-local.yaml` is **gitignored** (`.gitignore`) — it is intentionally not
+tracked in the repo. It is the per-environment override file: keep one per
+environment (dev, staging, prod, a cloud cluster, etc.) and never commit it.
+
+```shell
+helm install tck8s-iam ./ -f values.yaml -f values-local.yaml --namespace tck8s-iam
+```
+
+### Local-first defaults
+
+The chart ships with **local storage first**. By default every app volume (db,
+backup, logs, conf, secrets, webapps) is provisioned with the `local-path`
+storageclass, and the `ssb` volume is a bind mount to your local source tree.
+To deploy on a local node, **do nothing** — `values.yaml` + `values-local.yaml`
+already point at local storage.
+
+```yaml
+# values-local.yaml (dev / local node)
+app:
+  ssb_host_path: /iam-learning-lab/src/ssb   # bind mount; keep local
+
+volumes:
+  db-data:
+    size: 20Gi
+    storageClassName: local-path   # local by default
+  tc-iam-backup:
+    size: 5Gi
+    storageClassName: local-path
+  # ...logs, conf, secrets, webapps likewise local-path
+```
+
+### Flexibility variables for other targets
+
+To move to a different target environment, override the variables below in
+`values-local.yaml`. All changes are **additive** — the local deployment is
+unchanged unless you edit it.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `volumes[].storageClassName` | `local-path` | Storage backend per volume. Override for cloud (e.g. `gp3`, `efs`, `pd-standard`). |
+| `volumes[].size` | `20Gi` | PVC size per volume. |
+| `db.host` | `tck8s-iam-db` | Database service name. Override for multi-service layouts. |
+| `app.ssb_host_path` | `/iam-learning-lab/src/ssb` | Local `ssb` bind-mount path. Must stay a bind mount. |
+| `$.Release.Namespace` | (release ns) | PVC namespace. Override to install into a different namespace. |
+
+**Storage backend example — cloud RWX:**
+
+```yaml
+volumes:
+  db-data:
+    size: 20Gi
+    storageClassName: gp3            # e.g. EBS gp3 (cloud)
+  tc-iam-backup:
+    size: 5Gi
+    storageClassName: local-path     # keep some volumes local
+```
+
+> **Note:** cloud RWX backends (EFS, PD Flexible, NetApp) require
+> `accessModes: [ReadWriteMany]`, which is not yet a variable. The chart
+> currently hardcodes `ReadWriteOnce`. Add `accessModes` to `volumes[].` to
+> support RWX targets.
+
+**Reload after changing overrides:**
+
+```shell
+helm upgrade tck8s-iam ./ -f values.yaml -f values-local.yaml --namespace tck8s-iam
+```
+
+## IdentityIQ Deployment
 ## IdentityIQ Deployment
 
 **To configure the environment with the new database service:**
