@@ -92,11 +92,15 @@ processes. The `db` volume persists across stop/start cycles.
 > **Note:** Run the script directly (it is mounted into the container at deploy
 > time and is executable). Run from the project root.
 
+> **Volume behavior:**
+- `stop` / `start` **keep** the volumes. Data persists across stop/start.
+- `down -v` (clean install) **removes** the volumes. Data does not persist.
+
 ### [2.2] Clean Re-install
 
 To wipe all state and start from scratch again, tear down the stack **with
-volumes** and reinstall. This is the repeatable way to prove that the volume
-data survives a full teardown and re-provision.
+volumes** (`-v`). This removes the `db_data` volume so the PostgreSQL data does
+not carry over. The stack is then re-provisioned from scratch.
 
 ```sh
 docker compose down -v
