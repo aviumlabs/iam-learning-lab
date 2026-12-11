@@ -224,6 +224,7 @@ unchanged unless you edit it.
 |---|---|---|
 | `volumes[].storageClassName` | `local-path` | Storage backend per volume. Override for cloud (e.g. `gp3`, `efs`, `pd-standard`). |
 | `volumes[].size` | `20Gi` | PVC size per volume. |
+| `volumes[].accessModes` | `[ReadWriteOnce]` | Access mode per volume. `[ReadWriteMany]` for cloud RWX. |
 | `db.host` | `tck8s-iam-db` | Database service name. Override for multi-service layouts. |
 | `app.ssb_host_path` | `/iam-learning-lab/src/ssb` | Local `ssb` bind-mount path. Must stay a bind mount. |
 | `$.Release.Namespace` | (release ns) | PVC namespace. Override to install into a different namespace. |
@@ -235,15 +236,16 @@ volumes:
   db-data:
     size: 20Gi
     storageClassName: gp3            # e.g. EBS gp3 (cloud)
+    accessModes: [ReadWriteMany]     # RWX for cloud backends
   tc-iam-backup:
     size: 5Gi
     storageClassName: local-path     # keep some volumes local
 ```
 
-> **Note:** cloud RWX backends (EFS, PD Flexible, NetApp) require
-> `accessModes: [ReadWriteMany]`, which is not yet a variable. The chart
-> currently hardcodes `ReadWriteOnce`. Add `accessModes` to `volumes[].` to
-> support RWX targets.
+`accessModes` is now a per-volume variable (in `values.yaml` and
+`templates/pvc.yaml`), defaulting to `ReadWriteOnce` so the local deployment is
+unchanged. To support cloud RWX backends (EFS, PD Flexible, NetApp), set
+`accessModes: [ReadWriteMany]` for the RWX volume(s) in `values-local.yaml`.
 
 **Reload after changing overrides:**
 
