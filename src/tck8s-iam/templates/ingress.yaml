@@ -1,10 +1,10 @@
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: tck8s-iam-ingress
-  namespace: tck8s-iam
+  name: {{ include "tck8s-iam.name" . }}-ingress
+  namespace: {{ .Release.Namespace }}
   labels:
-    app: tck8s-iam
+    app: {{ include "tck8s-iam.name" . }}
   annotations:
     traefik.ingress.kubernetes.io/router.tls: "true"
     # Traefik terminates TLS at the ingress (port 80) and forwards plain HTTP to
@@ -15,20 +15,20 @@ metadata:
 spec:
   ingressClassName: traefik
   rules:
-  - host: iiq.local
+  - host: {{ .Values.ingress.host | quote }}
     http:
       paths:
       - path: /
         pathType: Prefix
         backend:
           service:
-            name: tck8s-iam-service
+            name: {{ include "tck8s-iam.name" . }}-service
             port:
               number: {{ .Values.tc.nonSecurePort }}
       - path: /identityiq
         pathType: Prefix
         backend:
           service:
-            name: tck8s-iam-service
+            name: {{ include "tck8s-iam.name" . }}-service
             port:
               number: {{ .Values.tc.nonSecurePort }}

@@ -1,0 +1,4 @@
+# Rendered snapshots are regenerable via `helm template` and carry runtime-only
+# fields (status, uid, timestamps). Keep the chart source-of-truth only.
+tck8s-iam-app.yaml
+tck8s-iam-db.yaml

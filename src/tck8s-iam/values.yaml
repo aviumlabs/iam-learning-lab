@@ -2,6 +2,13 @@
 appName: tck8s-iam
 project_root: /iam-learning-lab/src/tck8s-iam
 
+# Ingress / External Access
+# The Traefik Ingress terminates TLS at port 80 and forwards plain HTTP to the
+# Tomcat HTTP connector (see templates/ingress.yaml annotation). `host` is the
+# hostname exposed to users (default iiq.local).
+ingress:
+  host: iiq.local
+
 # Storage Class
 # The chart OWNS the `local-path` StorageClass (rendered from templates/storageclass.yaml)
 # so volume persistence behavior is version-controlled and identical on every install.
@@ -92,35 +99,35 @@ app:
 # Volume Settings
 # We map your named volumes to PersistentVolumeClaims
 volumes:
-  db-data:
+  tck-db-data:
     size: 20Gi
     storageClassName: local-path
     accessModes: [ReadWriteOnce]
-  tc-iam-backup:
+  tck-iam-backup:
     size: 5Gi
     storageClassName: local-path
     accessModes: [ReadWriteOnce]
-  tc-iam-logs:
+  tck-iam-logs:
     size: 2Gi
     storageClassName: local-path
     accessModes: [ReadWriteOnce]
-  tc-iam-conf:
+  tck-iam-conf:
     size: 1Gi
     storageClassName: local-path
     accessModes: [ReadWriteOnce]
-  tc-iam-secrets:
+  tck-iam-secrets:
     size: 1Gi
     storageClassName: local-path
     accessModes: [ReadWriteOnce]
-  tc-iam-webapps:
+  tck-iam-webapps:
     size: 5Gi
     storageClassName: local-path
     accessModes: [ReadWriteOnce]
 
 # PVC Name Suffixes
 pvcSuffixes:
-  backup: tc-iam-backup
-  logs: tc-iam-logs
-  conf: tc-iam-conf
-  secrets: tc-iam-secrets
-  webapps: tc-iam-webapps
+  backup: tck-iam-backup
+  logs: tck-iam-logs
+  conf: tck-iam-conf
+  secrets: tck-iam-secrets
+  webapps: tck-iam-webapps
