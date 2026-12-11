@@ -77,6 +77,10 @@ causing a rolling-restart storm (~7,600 orphaned pods) that evicted Traefik.
   match `.secret_db`.
 - `PGPASSFILE` env in the app pod points at a stale path — prefer the `identityiq`
   user for ad-hoc psql queries.
+- Secret generation is shared via `setup_secrets.py` in the `iam-deptools` submodule
+  (`src/tck8s-iam/scripts/iam-deptools/src/setup_secrets.py`, also in `tcdocker-iam`).
+  Use `--write-file .secret_db --keys postgres_password` to write the bare value; the
+  file is gitignored and must match between Docker and Kubernetes deployments.
 
 ### 4. Traefik routing
 Traefik ingress terminates TLS at port 80 and forwards **plain HTTP** to the

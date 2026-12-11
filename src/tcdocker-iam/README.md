@@ -11,6 +11,21 @@ into the app container for hot-reloading.
 
 ---
 
+### PostgreSQL Password
+
+Generate the database password with the shared `setup_secrets.py` (in the
+`iam-deptools` submodule). The script runs on the **host** and writes the **bare**
+password value to `.secret_db` (gitignored), which the compose secret consumes via
+`secrets: postgres_password: file: ./.secret_db`.
+
+```sh
+python3 scripts/iam-deptools/src/setup_secrets.py --write-file .secret_db --keys postgres_password --length 32 --type alphanumeric
+```
+
+The `.secret_db` is independent per deployment — generate a fresh one for each.
+
+---
+
 ## [1] 🚀 New Install
 
 Start the stack. The `db` service has a `pg_isready` healthcheck; the `app`

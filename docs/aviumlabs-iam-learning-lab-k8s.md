@@ -95,13 +95,13 @@ helm install --dry-run=client --debug tck8s-iam-release .
 Create the database secret:
 
 ```shell
-python3 scripts/setup_secrets.py --name tck8s-iam-db-secret --keys "postgres_password,database_url=postgresql://postgres:REPLACE_WITH_PASSWORD@tck8s-iam-db:5432/postgres" --namespace tck8s-iam
+python3 scripts/iam-deptools/src/setup_secrets.py --name tck8s-iam-db-secret --keys "postgres_password,database_url=postgresql://postgres:REPLACE_WITH_PASSWORD@tck8s-iam-db:5432/postgres" --namespace tck8s-iam
 ```
 
 ```shell
 # Read the password from your local file and pass it to the script
 DB_PASS=$(cat ./.secret_db)
-python3 scripts/setup_secrets.py \
+python3 scripts/iam-deptools/src/setup_secrets.py \
     --name db-password \
     --keys "password=$DB_PASS" \
     --namespace tck8s-iam

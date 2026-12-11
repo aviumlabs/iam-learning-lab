@@ -17,7 +17,6 @@ services:
       - ../ssb:/opt/tomcat/ssb
       - ./.pgpass:/opt/tomcat/.pgpass:ro
       - ../scripts/iam-deptools/src/iiqdeptools.py:/usr/local/bin/iiqdeptools.py
-      - ../scripts/iam-deptools/src/setup_secrets.py:/usr/local/bin/setup_secrets.py
     ports:
       - "8090:8090"
       - "8443:8443"

@@ -24,54 +24,17 @@ Various shell scripts that can be used to generate the password file.
 
 ### PostgreSQL Password
 
-**macOS**
+`setup_secrets.py` runs on the **host** (it needs `kubectl` for the K8s path), so
+it is **not** bind-mounted into the app container. Generate the password with the
+shared script from the repo root, against the `iam-deptools` submodule:
+
 ```shell
-date +%s | shasum -a 256 | base64 | head -c14 > .secret_db
+python3 scripts/iam-deptools/src/setup_secrets.py --write-file .secret_db --keys postgres_password --length 32 --type alphanumeric
 ```
 
-**linux-gnu**
-```shell
-date +%s | sha256sum | base64 | head -c14 > .secret_db
-```
-
-**Windows**
-```PowerShell
-$DB_SECRET_FILE = "$pwd\.secret_db"
-
-# Generate a random password of length PwLength, defaults to 14 characters
-function New-RandomPassword {
-    param (
-        [int]$PwLength = 14
-    )
-    # Char 97 - 122 'a-z'
-    # Char 65 - 90 'A-Z'
-    # Char 48 - 57 '0-9'
-    # Char 45 '-'
-    # Char 43 '+'
-    $char_list = [char]97..[char]122 + [char]65..[char]90 + [char]48..[char]57 `
-    + [char]43 + [char]45
-
-    # Select a random character from the list and convert back to character
-    $pass = -Join ((Get-Random -InputObject $char_list -Count $PwLength) | ForEach-Object {[char]$_})
-    
-    return $pass
-}
-
-# Write the database secret file
-function Write-DbSecret {
-    $line1 = Get-RandomPassword
-    
-    $line1 | Out-File -FilePath $DB_SECRET_FILE -NoClobber
-}
-
-# Script Driver
-function main {
-    Write-DbSecret
-}
-
-main
-```
-
+This writes the **bare** password value to `.secret_db` (gitignored), which the
+Docker compose secret consumes via `secrets: postgres_password: file: ./.secret_db`.
+The `.secret_db` is independent per deployment — generate a fresh one for each.
 ### pgpass File Content
 Replace the bracketed text with the correct passwords.
 ```
