@@ -1,5 +1,5 @@
 services:
-  app:
+  tcdocker-iam-app:
     env_file: 
       - path: ./.env 
         required: true
@@ -21,18 +21,18 @@ services:
       - "8090:8090"
       - "8443:8443"
     depends_on:
-      db:
+      tcdocker-iam-db:
         condition: service_healthy
     secrets:
       - postgres_password
-  db:
+  tcdocker-iam-db:
     env_file: 
       - path: ./.env 
         required: true
     image: "postgres:15-alpine3.25"
     restart: always
     volumes:
-      - db_data:/var/lib/postgresql/data
+      - tcd-db-data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
@@ -42,7 +42,7 @@ services:
       - postgres_password
 
 volumes:
-  db_data:
+  tcd-db-data:
   tc_iam_backup:
   tc_iam_inst_logs:
   tc_iam_inst_conf:
