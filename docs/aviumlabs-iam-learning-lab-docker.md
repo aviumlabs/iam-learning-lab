@@ -150,34 +150,31 @@ SSB directory: /opt/tomcat/ssb
 
 ## Initial Deployment
 
-Open a terminal session to the application server contianer:
+`iiqdeptools.py` imports `deptools`, which is baked into the Tomcat image —
+run it **inside** the app container:
+
 ```shell
 docker compose exec -it app /bin/ash
 ```
 
-Run the following deployment tools script commnads:
+Then initialize the full IdentityIQ environment in one step:
 
-**Initial Build**
 ```shell
-iiqdeptools -b n
+iiqdeptools.py --init
 ```
 
-The initial build extracts the database schema files required to configure the database.
+It runs the four steps in the required order: configure (`-c`), build
+the WAR (`-b y`), deploy, and extend the Identity schema (one-time).
+See the [Shared Build Tool (Submodule)](#shared-build-tool-submodule)
+section for why the import order matters.
 
-**Initial IdentityIQ Environment**
-```shell
-iiqdeptools.py -c
-```
+For finer control, the equivalent manual sequence is:
 
-**Initial IdentityIQ Build WAR**
 ```shell
-iiqdeptools.py -b y
-```
-
-**Initial IdentityIQ Deployment**
-Run the deployment and extend the Identity Schema:
-```shell
-iiqdeptools.py -d y
+iiqdeptools -b n   # extract database schema files
+iiqdeptools.py -c  # configure the IdentityIQ environment
+iiqdeptools.py -b y # build the IdentityIQ WAR
+iiqdeptools.py -d y # deploy and extend the Identity schema
 ```
 
 ## Regular Deployments
