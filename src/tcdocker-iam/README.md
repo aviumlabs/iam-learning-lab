@@ -24,6 +24,27 @@ python3 scripts/iam-deptools/src/setup_secrets.py --write-file .secret_db --keys
 
 The `.secret_db` is independent per deployment — generate a fresh one for each.
 
+#### .pgpass (shared IdentityIQ connection file)
+
+For tools that read PostgreSQL credentials from a `.pgpass` file (e.g. inside the
+app pod), generate the shared `.pgpass` with the same script. It writes the
+**shared** `src/ssb/.pgpass` (one IdentityIQ `src/ssb` for both deployments) and
+the **project-specific** `.secret_db`:
+
+```sh
+python3 scripts/iam-deptools/src/setup_secrets.py --pgpass --keys postgres_password --length 32 --type alphanumeric
+```
+
+- `.secret_db` is written to the **project root** (`tcdocker-iam/.secret_db` or
+  `tck8s-iam/.secret_db`) — independent per deployment.
+- `.pgpass` is written to the **shared** `src/ssb/.pgpass` with one row per
+  IdentityIQ role (`identityiq`, `identityiqPlugin`, `identityiqah`, `postgres`).
+  The database host is derived from the project directory name
+  (`tcdocker-iam` → `tcdocker-iam-db`, `tck8s-iam` → `tck8s-iam-db`).
+- **Run it from the project root.** If not run from a `tcdocker-iam` / `tck8s-iam`
+  directory, the script fails with a message telling you to run from the project
+  directory.
+
 ---
 
 ## [1] 🚀 New Install

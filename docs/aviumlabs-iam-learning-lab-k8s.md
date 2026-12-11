@@ -108,6 +108,13 @@ python3 scripts/iam-deptools/src/setup_secrets.py \
 ```
 
 ```shell
+# Optional: also generate the shared .pgpass + project-specific .secret_db.
+# Run it from the project root (tcdocker-iam or tck8s-iam). It writes the shared
+# src/ssb/.pgpass (one IdentityIQ src/ssb) and the project-specific .secret_db.
+python3 scripts/iam-deptools/src/setup_secrets.py --pgpass --keys postgres_password --length 32 --type alphanumeric
+```
+
+```shell
 helm install tck8s-iam ./ -f values.yaml -f values-local.yaml -n tck8s-iam
 ```
 
