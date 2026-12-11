@@ -75,7 +75,7 @@ db:
 
 # App Configuration
 app:
-  image: "aviumlabs/tomcat-ant:9.0.123-alpine"
+  image: "aviumlabs/tomcat-ant:9.0.125-alpine"
   imagePullPolicy: Always
   workingDir: /opt/tomcat/ssb
   replicaCount: 1

@@ -3,7 +3,7 @@ services:
     env_file: 
       - path: ./.env 
         required: true
-    image: "aviumlabs/tomcat-ant:9.0.123-alpine"
+    image: "aviumlabs/tomcat-ant:9.0.125-alpine"
     hostname: tc1
     domainname: aviumlabs.test
     working_dir: /opt/tomcat/ssb
@@ -16,9 +16,9 @@ services:
       - tc_iam_inst_webapps:/opt/tomcat/instances/${INSTANCE_NAME}/webapps
       - ../ssb:/opt/tomcat/ssb
       - ./.pgpass:/opt/tomcat/.pgpass:ro
-      - ../scripts/iiqdeptools.py:/usr/local/bin/iiqdeptools.py
+      - ../scripts/iam-deptools/src/iiqdeptools.py:/usr/local/bin/iiqdeptools.py
     ports:
-      - "8080:8080"
+      - "8090:8090"
       - "8443:8443"
     depends_on:
       db:
