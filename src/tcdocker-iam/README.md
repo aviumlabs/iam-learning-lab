@@ -47,6 +47,18 @@ Start the stack. The `tcdocker-iam-db` service has a `pg_isready` healthcheck;
 the `tcdocker-iam-app` service waits on `service_healthy` via `depends_on`.
 
 ```sh
+set -a
+```
+
+```sh
+. .env
+```
+
+```sh
+set +a
+```
+
+```sh
 docker compose up -d
 ```
 
@@ -67,7 +79,7 @@ fresh install, only `--init` is required (see
 [Deployment Modes](#3-deployment-modes)).
 
 ```sh
-iiqdeptools.py --init
+iiqdeptools.py --init -H tcdocker-iam-db
 ```
 ---
 
@@ -128,7 +140,7 @@ docker compose exec -it tcdocker-iam-app /bin/ash
 ```
 
 ```sh
-iiqdeptools.py --init
+iiqdeptools.py --init -H tcdocker-iam-db
 ```
 
 ---
@@ -144,7 +156,7 @@ build the WAR, deploy IdentityIQ, and extend the database schema. There is no
 separate update or schema step for a fresh install.
 
 ```sh
-iiqdeptools.py --init
+iiqdeptools.py --init -H <database_host_name>
 ```
 
 **Update a release:** To rebuild and redeploy the IdentityIQ WAR without
@@ -158,11 +170,11 @@ changed the extended-attribute configuration (e.g. `build.custom.extended-idattr
 > `docker compose exec -it app /bin/ash --`.
 
 ```sh
-iiqdeptools.py --update
+iiqdeptools.py --update -H <database_host_name>
 ```
 
 ```sh
-iiqdeptools.py --update --update-schema
+iiqdeptools.py --update --update-schema -H <database_host_name>
 ```
 
 - `--init` runs the full sequence (config → build WAR → deploy → extend schema)
