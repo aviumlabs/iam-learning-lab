@@ -1,6 +1,6 @@
 # tcdocker-iam
 
-Docker Compose deployment of **SailPoint IdentityIQ 8.4p2** on **Apache Tomcat
+Docker Compose deployment of **SailPoint IdentityIQ 8.4p4** on **Apache Tomcat
 9** with a **PostgreSQL 15** backend. The `ssb` source directory is bind-mounted
 into the app container for hot-reloading.
 
@@ -11,18 +11,12 @@ into the app container for hot-reloading.
 
 ---
 
-### PostgreSQL Password
+### PostgreSQL and IdentityIQ Schema Secrets 
 
-Generate the database password with the shared `setup_secrets.py` (in the
-`iam-deptools` submodule). The script runs on the **host** and writes the **bare**
-password value to `.secret_db` (gitignored), which the compose secret consumes via
-`secrets: postgres_password: file: ./.secret_db`.
-
-```sh
-python3 scripts/iam-deptools/src/setup_secrets.py --write-file .secret_db --keys postgres_password --length 32 --type alphanumeric
-```
-
-The `.secret_db` is independent per deployment — generate a fresh one for each.
+Generate the database password and the IdentityIQ scheme password file with the 
+`setup_secrets.py` (in the `iam-deptools` submodule). The script runs on the 
+**host** and writes the **bare** password value to `.secret_db` (gitignored), 
+which the compose secret consumes via `secrets: postgres_password: file: ./.secret_db`.
 
 #### .pgpass (shared IdentityIQ connection file)
 
@@ -49,8 +43,8 @@ python3 scripts/iam-deptools/src/setup_secrets.py --pgpass --keys postgres_passw
 
 ## [1] 🚀 New Install
 
-Start the stack. The `db` service has a `pg_isready` healthcheck; the `app`
-service waits on `service_healthy` via `depends_on`.
+Start the stack. The `tcdocker-iam-db` service has a `pg_isready` healthcheck; 
+the `tcdocker-iam-app` service waits on `service_healthy` via `depends_on`.
 
 ```sh
 docker compose up -d
@@ -65,7 +59,7 @@ docker compose ps
 Access the app shell from the host:
 
 ```sh
-docker compose exec -it app /bin/ash
+docker compose exec -it tcdocker-iam-app /bin/ash
 ```
 
 Deploy IdentityIQ. The `iiqdeptools.py` entrypoint drives the lifecycle. For a
@@ -73,10 +67,8 @@ fresh install, only `--init` is required (see
 [Deployment Modes](#3-deployment-modes)).
 
 ```sh
-docker compose exec -it app /bin/ash
 iiqdeptools.py --init
 ```
-
 ---
 
 ## [2] 🔄 Deployment Lifecycle
@@ -86,7 +78,7 @@ container (`deptools` is baked into the Tomcat image). To run any lifecycle
 command:
 
 ```sh
-docker compose exec -it app /bin/ash
+docker compose exec -it tcdocker-iam-app /bin/ash
 # <command>
 ```
 
@@ -108,7 +100,7 @@ docker compose start
 ```
 
 This does **not** delete the containers or their volumes — it just halts the
-processes. The `db` volume persists across stop/start cycles.
+processes. The `tcdocker-iam-db` volume persists across stop/start cycles.
 
 > **Note:** Run the script directly (it is mounted into the container at deploy
 > time and is executable). Run from the project root.
@@ -120,7 +112,7 @@ processes. The `db` volume persists across stop/start cycles.
 ### [2.2] Clean Re-install
 
 To wipe all state and start from scratch again, tear down the stack **with
-volumes** (`-v`). This removes the `db_data` volume so the PostgreSQL data does
+volumes** (`-v`). This removes the `tcd-db-data` volume so the PostgreSQL data does
 not carry over. The stack is then re-provisioned from scratch.
 
 ```sh
@@ -132,7 +124,10 @@ docker compose up -d
 ```
 
 ```sh
-docker compose exec -it app /bin/ash
+docker compose exec -it tcdocker-iam-app /bin/ash
+```
+
+```sh
 iiqdeptools.py --init
 ```
 
@@ -235,3 +230,13 @@ Manager returns `HTTP 403`.
 the keystore `keyAlias` so the Manager responds on the configured virtual host.
 
 ---
+
+## Archive
+
+
+```sh
+python3 scripts/iam-deptools/src/setup_secrets.py --write-file .secret_db --keys postgres_password --length 32 --type alphanumeric
+```
+
+The `.secret_db` is independent per deployment — generate a fresh one for each.
+

@@ -115,6 +115,16 @@ New attributes added: `employeeId` (replaced `position`), `rpaOwner`,
 Both deployment paths share the same `iam-deptools` submodule, pinned to the
 same commit so they stay in lockstep:
 
+> **The parent module `iam-deptools` (`/home/mkonrad/Development/source/iam-deptools`,
+> remote `https://github.com/aviumlabs/iam-deptools.git`) is the CANONICAL home for
+> `iam-deptools` source and tests.** Changes to `setup_secrets.py`, `iiqdeptools.py`,
+> and their tests must be committed **in the parent module** on `main`, pushed to
+> GitHub, and then the submodules advanced with `git submodule update --remote`.
+> Do **not** commit `iam-deptools` changes directly in the submodules — those live in
+> separate object stores (`.git/modules/src/tcdocker-iam` vs `.git/modules/src/tck8s-iam`)
+> that are not reachable from the parent and will be lost.
+
+
 - `src/tck8s-iam/scripts/iam-deptools` — used by the Helm chart. Mounted from
   the chart's configmap into the app pod.
 - `src/tcdocker-iam/scripts/iam-deptools` — used by the Docker Compose stack.
