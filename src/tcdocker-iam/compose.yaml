@@ -2,6 +2,7 @@ services:
   tcdocker-iam-app:
     container_name: ${TC_NAME}
     hostname: ${TC_NAME}
+    domainname: ${TC_DOMAIN_NAME}
     env_file: 
       - path: ./.env 
         required: true
@@ -25,8 +26,9 @@ services:
     secrets:
       - postgres_password
   tcdocker-iam-db:
-    container_name: ${DB_NAME}
-    hostname: ${DB_NAME}
+    container_name: ${TC_DB_NAME}
+    hostname: ${TC_DB_NAME}
+    domainname: ${TC_DOMAIN_NAME}
     env_file: 
       - path: ./.env 
         required: true
