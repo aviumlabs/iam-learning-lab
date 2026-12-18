@@ -12,7 +12,7 @@ schema constraints, and the deployment gotchas (init-file import order, the
 hostpath-provisioner rolling-restart storm, secret handling, Traefik HTTP routing,
 extended Identity attributes, and submodule handling) without rediscovering them.
 
-To pull the full file into your current session, run:
+To pull the file into your current session, run:
 
 ```sh
 cat .agents/agents/AGENTS.md
@@ -29,7 +29,8 @@ Follow these steps to deploy the service from scratch on a new machine.
 
 ### [1.1]  Prerequisite Installation / Configuration
 
-
+Section 1.1 and 1.2 are only required for the initial configuration of the Kubernetes 
+environment.
 
 #### [1.1.1] Install Traefik via Helm                                                                                                                                                                   
 **Add the Traefik Helm repository:**
@@ -68,39 +69,49 @@ kubectl -n ingress rollout status ds/traefik
 
 #### [1.1.2] Install Local-Path-Provisioner
 
-**Add the local-path-provisioner Helm repository:**
-```sh
-helm repo add local-path https://charts.local-path.es/
-```
+This deployment uses rancher.io to dynamically provision local volumes with the 
+official `rancher/local-path-provisioner` running as a **pod-based Deployment**, 
+not as a systemd service. The pod runs the provisioner inside the cluster (with 
+a kubeconfig that reaches the API server) and creates PVs for your PVCs
+automatically. This is the documented, supported deployment.
+
+
+##### [1.1.2.1] Apply the Rancher local-path-provisioner
+
+Apply the official Rancher manifest. It creates the Namespace, ServiceAccount, RBAC
+bindings, Deployment, ConfigMap, and StorageClass:
 
 ```sh
-helm repo update
+kubectl apply -f https://raw.githubusercontent.com/rancher/local-path-provisioner/master/deploy/local-path-storage.yaml
 ```
 
-**Install the provisioner (creates the deployment + RBAC):**
-```sh
-helm install local-path-provisioner \
-  local-path/local-path-provisioner \
-  --namespace local-path-storage \
-  --create-namespace \
-  --wait \
-  --timeout 10m
-```
+This creates a `local-path` StorageClass with `provisioner: rancher.io/local-path`,
+`volumeBindingMode: WaitForFirstConsumer`, and `reclaimPolicy: Delete`. The provisioner
+Deployment watches **all namespaces** for PVCs (via the controller's default PVC
+informer), so PVCs in `tck8s-iam` bind **without any namespace alignment**.
 
-**Verify local-path-provisioner is running:**
-```sh
-kubectl -n local-path-storage get pods,deployments,clusterroles
-```
+
+##### [1.1.2.2] Verify the provisioner pod is running
 
 ```sh
-kubectl get clusterrole local-path-provisioner-role -o yaml | head -20
+kubectl -n local-path-storage get pods
 ```
+
+You should see `local-path-provisioner-xxxxx` with STATUS `Running`. Verify the
+StorageClass was created:
+
+```sh
+kubectl get sc local-path -o custom-columns=NAME:.metadata.name,PROVISIONER:.provisioner,VBM:.volumeBindingMode,RECLAIM:.reclaimPolicy
+```
+
 
 #### [1.1.3] Environment Setup
 
-First, configure your local project paths. This allows the Kubernetes manifests to map your local development files (like the `ssb` source code) into the containers.
+First, configure your local development settings. This allows the Kubernetes manifests 
+to map your local development files (like the `ssb` source code) into the containers.
 
-**A. Generate `values-local.yaml`**
+
+##### [1.1.3.1] Generate `values-local.yaml`
 Create a `values-local.yaml` file in the project root. Replace the placeholder paths with your actual absolute paths.
 
 ```sh
@@ -109,68 +120,118 @@ app:
   ssb_host_path: /path/to/iam-learning-lab/src/ssb
 
 project_root: /path/to/iam-learning-lab/src/tck8s-iam
+
+# Certificate identity and SANs. These override the values.yaml defaults.
+# Leave tc.cert.sans empty to use the baseline SANs only.
+tc:
+  cert:
+    org: "Your Org"
+    locality: "Your Locality"
+    country: "Your Country"
+    sans: ""          # Baseline SANs: 127.0.0.1, 0.0.0.0, and the Service FQDN (TC_HOSTNAME_FQDN).
+    validity: 180
 EOF
 ```
 
+> These `tc.cert` values default to the ones in [`values.yaml`](./values.yaml)
+> (`Avium Labs`, `Washington`, `US`, `DNS:iiq.local`, `180`). Override them here to
+> change the certificate without editing `values.yaml`.
+
+##### [1.1.3.1.1] Certificate generation and SANs
+
+The app container generates a **self-signed PKCS12 HTTPS keystore on first start**
+(PKCS12, not JKS, because only PKCS12 can carry Subject Alternative Names). The
+identity and SAN fields are driven by the `tc.cert:` block above, which mirrors the
+`TC_CERT_*` env vars in
+[`src/tcdocker-iam/.env`](../tcdocker-iam/.env):
+
+| Variable | Purpose | Default |
+| :--- | :--- | :--- |
+| `tc.cert.org` | Certificate subject DN — Organizational Name. | `Avium Labs` |
+| `tc.cert.locality` | Certificate subject DN — Locality. | `Washington` |
+| `tc.cert.country` | Certificate subject DN — Country. | `US` |
+| `tc.cert.sans` | Extra Subject Alternative Names, appended to the baseline of `127.0.0.1`, `0.0.0.0`, and `TC_HOSTNAME_FQDN`. Comma-separated, colon-delimited entries, e.g. `"10.42.1.5,DNS:iiq.local"`. | `""` (baseline only) |
+| `tc.cert.validity` | Certificate validity in days (self-signed, generated on first start). | `180` |
+
+**Keep the baseline SANs only.** The baseline (`127.0.0.1`, `0.0.0.0`, and
+`TC_HOSTNAME_FQDN`) already covers the stable identifier, so `tc.cert.sans` should
+normally be left empty. If you set it, use **DNS names only** — never a dynamic pod
+IP (the pod IP changes on every rollout). For example, add the Ingress `host`
+(`DNS:iiq.local`) so clients can trust the HTTPS connector without an exception.
+
+Access the HTTPS connector on `tc.securePort` (default `8443`). For the full
+semantics of each field, see
+[Certificate identity and SANs](#certificate-identity-and-subject-alternative-names-sans).
+
 ### [1.2] Secret Provisioning
 
-The application requires sensitive credentials for the database and Tomcat manager. We use a script to ensure these are injected correctly.
+The application requires two distinct credentials: the Postgres root password and the
+IdentityIQ schema credentials. **Do not conflate them** — they live in two separate files
+and are generated by a single command.
 
-> **Note:** The IdentityIQ-specific schema credentials come from `src/ssb/.pgpass`, which is bind-mounted into the app container at runtime. No separate schema secret is required.
+> **Note:** The IdentityIQ-specific schema credentials come from `src/ssb/.pgpass`, which is
+> bind-mounted into the app container at runtime. `iiqdeptools.py` reads it directly — no
+> separate schema secret is required.
+
+#### [1.2.1] One command generates BOTH secrets files
+
+Run `setup_secrets.py --pgpass` from the project root. It manages **both** secrets files in a
+single command:
+
+| File | Contents | Purpose |
+|------|----------|---------|
+| `<project>/.secret_db` | the Postgres root password (bare value) | cluster secret source of truth |
+| `src/ssb/.pgpass` | one row per IdentityIQ role + the `postgres` row | schema credentials |
+
+Both files are gitignored. The Postgres service host is derived from the project leaf name
+(`tck8s-iam` → `tck8s-iam-db`):
+
+**Run from the project root (src/tck8s-iam). One command writes BOTH files:**
+```sh
+python3 scripts/iam-deptools/src/setup_secrets.py --pgpass \
+  --keys postgres_password \
+  --length 32 \
+  --type alphanumeric
+```
+
+- `.secret_db` receives the freshly generated Postgres password.
+- `src/ssb/.pgpass` receives that same password in the `postgres` row, plus one row per app
+  role (`identityiq`, `identityiqPlugin`, `identityiqah`) that uses its own name as the
+  password.
+
+> Both files are generated together, so the `postgres` row in `.pgpass` always matches the
+> password in `.secret_db` — no manual copy-paste, no chance of drift.
 
 
-#### [1.2.1] Root Password for the Postgres `postgres` User
+#### [1.2.2] Deriving the cluster secret from `.secret_db`
 
 The Postgres image initializes the database from the **cluster** secret `tck8s-iam-db-secret`
 (`POSTGRES_PASSWORD_FILE=/etc/secrets/db-secret`). The chart reads that password from key
 `.secret_db` at `/etc/secrets/db-secret`. Therefore the cluster secret **must** be derived from
-`.secret_db` — never generated independently. `.secret_db` is gitignored and is the single source
-of truth for the password.
+`.secret_db` — never generated independently. `.secret_db` is gitignored and is the single
+source of truth for the password.
 
+**Derive the cluster secret from .secret_db:**
 ```sh
-# 1. Generate a secure password once and write it to the source-of-truth file.
-python3 scripts/setup_secrets.py --name .secret_db --keys .secret_db --namespace tck8s-iam
-# (prints: Generated password for .secret_db: <value>)
-
-# 2. Persist the generated password to .secret_db (gitignored).
-echo '<value>' > src/tck8s-iam/.secret_db
-
-# 3. Derive the cluster secret from .secret_db (never invent a password twice).
-python3 scripts/setup_secrets.py \
+python3 scripts/iam-deptools/src/setup_secrets.py \
   --name tck8s-iam-db-secret \
   --keys ".secret_db=$(cat src/tck8s-iam/.secret_db)" \
   --namespace tck8s-iam
 ```
 
-> The `$(cat src/tck8s-iam/.secret_db)` step guarantees the cluster secret matches the
-> password the Postgres image initializes with. If you instead type a literal password into
-> `--keys .secret_db=...`, you must paste the **exact same** value into `src/ssb/.pgpass`
-> (the `postgres` entry) to keep them consistent.
+The `$(cat src/tck8s-iam/.secret_db)` step guarantees the cluster secret matches 
+the password the Postgres image initializes with.
 
-#### [1.2.2] IdentityIQ schema credentials (`src/ssb/.pgpass`)
-
-The IdentityIQ schema credentials come from `src/ssb/.pgpass`, which is bind-mounted into the
-app container at runtime. `iiqdeptools.py` reads it directly — no separate schema secret is
-required. `.pgpass` is gitignored and must contain the four credentials (one per app role plus
-the root `postgres` user). The `postgres` entry must match `.secret_db` from **2.1**:
-
-```sh
-cat > src/ssb/.pgpass <<'EOF'
-tck8s-iam-db:5432:identityiq:identityiq:identityiq
-tck8s-iam-db:5432:identityiqPlugin:identityiqPlugin:identityiqPlugin
-tck8s-iam-db:5432:identityiqah:identityiqah:identityiqah
-tck8s-iam-db:5432:postgres:postgres:<value from .secret_db>
-EOF
-```
 
 ### [1.3] Deployment
 
-Deploy the stack using Helm. This will provision the database, the application, the Ingress rules, and the necessary persistent volumes.
+Deploy the stack using Helm. This will provision the database, the application, 
+the Ingress rules, and the necessary persistent volumes.
 ```sh
-helm install tck8s-iam ./ -f values.yaml -f values-local.yaml --namespace tck8s-iam
+helm install tck8s-iam ./ -f values.yaml -f values-local.yaml --set sc.enabled=false --namespace tck8s-iam
 ```
 
-Ensure the pods are "running" prior to running deploying IdentityIQ:
+Ensure the pods are "running" prior to deploying IdentityIQ:
 ```sh
 kubectl get pods -n tck8s-iam
 ```
@@ -181,12 +242,20 @@ APP_POD=$(kubectl get pods -n tck8s-iam -l app=tck8s-iam-app -o jsonpath='{.item
 ```
 
 ```sh
-kubectl exec $APP_POD -n tck8s-iam -- "iiqdeptools.py --init -H tck8s-iam-db"
-```
-
-```sh
 kubectl exec "$APP_POD" -n tck8s-iam -- /bin/sh -c "iiqdeptools.py --init -H tck8s-iam-db"
 ```
+
+Open a shell session:
+```sh
+kubectl exec $APP_POD -it -n tck8s-iam -- /bin/ash
+```
+
+**Note:** `--init` is a one-time setup (configure → build WAR → deploy → extend
+schema → import init files). It is **not** idempotent; re-running it fails at the
+console-import step with `SailPointConsole$AuthenticationException: No user specified`.
+For a re-deploy, run `--update --update-schema` instead (see the **💾 Volume & Persistence** 
+section for the re-deploy path).
+
 
 ### [1.4] Verification
 
@@ -195,41 +264,83 @@ Once deployed, verify that the pods are running:
 kubectl get pods -n tck8s-iam
 ```
 
-The application is exposed externally via **Traefik Ingress**. You can access 
-it using the hostname configured in your Ingress resources (typically via a 
-local DNS entry or by port-forwarding the Traefik service).
+#### [1.4.1] Verify PVCs Bind
 
+```sh
+kubectl get pvc -n tck8s-iam -o custom-columns=NAME:.metadata.name,STATUS:.status.phase,VOLUME:.volumeName
+```
+
+You should see the PVCs (e.g. `tck8s-iam-tc-db-data`) with STATUS `Bound` and a `VOLUME`
+name such as `pvc-57f0c297-...`. If any PVC stays `Pending`, the provisioner pod is not
+running or the StorageClass is missing.
+
+The application is exposed externally via **Traefik Ingress**. See
+[External Access (Traefik Ingress)](#51--external-access-traefik-ingress) for
+how to resolve the `iiq.local` hostname, discover the Traefik service IP, and
+curl the application.
+
+#### [1.4.2] Verify IdentityIQ Deployment
+
+Open an applicatin session:
+```sh
+APP_POD=$(kubectl get pods -n tck8s-iam -l app=tck8s-iam-app -o jsonpath='{.items[0].metadata.name}')
+```
+
+```sh
+kubectl exec $APP_POD -it -n tck8s-iam -- /bin/ash
+```
 
 ## [2] Clean Re-install
 
-To wipe all state and start from scratch again, remove the release and every
-chart-owned resource, then reinstall. This is the repeatable way to prove that
-the volume data survives a full teardown and re-provision.
+To wipe all state and start from scratch again, remove the release and its persistent
+volume claims, then reinstall. The Rancher local-path-provisioner is a one-time cluster
+add-on (applied via `kubectl apply`), not part of the release lifecycle, so it is **not**
+touched by this procedure — it keeps running and provisions the new PVCs. This is the
+repeatable way to prove that the volume data is **wiped** (not retained) across a full
+teardown and re-provision. See [A.1.1.2.7](#1127-reclaim-policy--left-at-delete-for-now)
+for how to switch to `Retain` if you want the data to survive.
 
-**Remove the Helm release (keeps the SC via sc.keep: true):**
+**Remove the Helm release.** This terminates the pods (releasing the PVCs) and deletes
+the chart-owned PVCs, which reclaims their PersistentVolumes immediately with
+`reclaimPolicy: Delete`:
 ```sh
 helm uninstall tck8s-iam -n tck8s-iam
 ```
 
-**Delete every PersistentVolume in the namespace:**
+Ensure the PVs and PVCs have been removed:
 ```sh
-kubectl delete pv --all -n tck8s-iam
+kubectl get pvc -n tck8s-iam
 ```
 
-**Reinstall. This re-creates the SC (Retain), the PVCs, and the pods:**
+**Reinstall. This re-creates the PVCs and the pods:**
 ```sh
-helm install tck8s-iam ./ -f values.yaml -f values-local.yaml --namespace tck8s-iam
+helm install tck8s-iam ./ -f values.yaml -f values-local.yaml --set sc.enabled=false --namespace tck8s-iam
+```
+> **Note:** The chart-owned PVCs are deleted by `helm uninstall`, so there is no
+> separate `kubectl delete pvc` step. Deleting the PVCs *before* uninstalling would
+> stage the reclaim — the PVs wait for the app pods to release them. Uninstalling first
+> lets the PVs be reclaimed immediately.
+
+Ensure the pods are in `Running` state prior to launching the IdentityIQ install:
+```sh
+kubectl get pods -n tck8s-iam
 ```
 
-**Deploy IdentityIQ:**
+Deploy IdentityIQ
 ```sh
-iiqdeptools.py --init -H tck8s-iam-db
+APP_POD=$(kubectl get pods -n tck8s-iam -l app=tck8s-iam-app -o jsonpath='{.items[0].metadata.name}')
 ```
 
+```sh
+kubectl exec "$APP_POD" -n tck8s-iam -- /bin/sh -c "iiqdeptools.py --init -H tck8s-iam-db"
+```
+
+> **Note:** `--init` is one-time; on a re-install where data was retained, use
+> `--update --update-schema` instead (see [1.1.2.5](#1125-deploy-identityiq-inside-the-app-pod)).
 
 ---
 
-## [3] Deployment Lifecycle 
+## [3] Runtime Lifecycle 
 
 
 ### [3.1] Pause (suspend) the Deployment                                                                                                                                                              
@@ -279,7 +390,11 @@ deploy IdentityIQ, and extend the database schema. There is no separate update o
 schema step for a fresh install.
 
 ```sh
-iiqdeptools.py --init -H tck8s-iam-db
+APP_POD=$(kubectl get pods -n tck8s-iam -l app=tck8s-iam-app -o jsonpath='{.items[0].metadata.name}')
+```
+
+```sh
+kubectl exec $APP_POD -n tck8s-iam -- iiqdeptools.py --init -H tck8s-iam-db
 ```
 
 **Update a release:** To rebuild and redeploy the IdentityIQ WAR without touching the
@@ -288,16 +403,12 @@ schema install — this is the follow-up step used only when you have changed th
 extended-attribute configuration (e.g. `build.custom.extended-idattrs.xml`).
 
 ```sh
-iiqdeptools.py --update -H tck8s-iam-db
+kubectl exec $APP_POD -n tck8s-iam -- iiqdeptools.py --update -H tck8s-iam-db
 ```
 
 ```sh
-iiqdeptools.py --update --update-schema -H tck8s-iam-db
+kubectl exec $APP_POD -n tck8s-iam -- iiqdeptools.py --update --update-schema -H tck8s-iam-db
 ```
-
-> **Note:** Run the script directly (it is copied into the container at deploy
-> time and is executable). Run from the project root inside the container or via
-> `kubectl exec -it <pod> --`.
 
 - `--init` runs the full sequence (config → build WAR → deploy → extend schema) and is the
   single required step for a brand new or clean install.
@@ -313,8 +424,11 @@ are ignored when a mode is given.
 
 ## [5] 🛠 Configuration & Networking
 
+
 ### [5.1]  External Access (Traefik Ingress)
-Instead of using `NodePort`, this project uses **Traefik Ingress** for external traffic. This allows for standard HTTP/HTTPS routing and avoids Kubernetes port range restrictions.
+Instead of using `NodePort`, this project uses **Traefik Ingress** for external 
+traffic. This allows for standard HTTP/HTTPS routing and avoids Kubernetes port 
+range restrictions.
 
 The Traefik ingress terminates TLS at the ingress (port 80) and forwards
 **plain HTTP** to the Tomcat HTTP connector (`tc.nonSecurePort`, default 8090).
@@ -324,8 +438,55 @@ attempting TLS verification of the backend would cause Traefik to return
 `HTTP 500`. Route to the HTTP port so the application handles the protocol
 logic.
 
+#### Resolving the `iiq.local` hostname
+
+Traefik is the microk8s **built-in ingress controller** (not a cloud LoadBalancer),
+so the cluster does not provide DNS for the ingress `host`. You must map `iiq.local`
+to the Traefik service IP yourself in `/etc/hosts` (needs `sudo`):
+
+**Discover the Traefik service IP:**
+```sh
+kubectl get svc -n ingress traefik -o wide
+```
+>  
+> #   NAME     TYPE        CLUSTER-IP    ...   ->  10.152.183.105
+>  
+
+**Map iiq.local to that IP (replace the IP with your own):**
+```sh
+echo "10.152.183.105 iiq.local" | sudo tee -a /etc/hosts
+```
+
+The Tomcat self-signed keystore cert carries the `iiq.local` SAN (from
+`tc.cert.sans` / the baseline hostname), so Traefik serves a certificate that
+matches the hostname once the request reaches Traefik. **Do not** point `iiq.local`
+at `127.0.0.1` — that serves Traefik's *default* certificate, which has no
+`iiq.local` SAN and produces the `curl: (60) no alternative certificate subject
+name matches target hostname` error.
+
+
+#### Accessing the application
+
+From the host, reach the app through Traefik with the hostname:
+
+```sh
+curl -k https://iiq.local/identityiq/login.jsf
+```
+
+- `-k` skips certificate verification for convenience; the hostname is still
+  validated by the server's SAN.
+- If you prefer to avoid editing `/etc/hosts`, port-forward the Traefik service
+  instead:
+  ```sh
+  kubectl port-forward svc/traefik -n ingress 80:80
+  # then: curl -k http://localhost/identityiq/login.jsf   (HTTP, not HTTPS)
+  ```
+
+
 ### [5.2] Dynamic Database Configuration
-You can dynamically point the application to different PostgreSQL instances by setting the following environment variables in your deployment or Helm values:
+You can dynamically point the application to different PostgreSQL instances by 
+setting the following environment variables in your deployment or Helm values:
+
 - `PG_HOST`: The hostname of the database (e.g., `tck8s-iam-db`).
 - `PG_PORT`: The port of the database (e.g., `5432`).
 
@@ -359,10 +520,30 @@ the keystore `keyAlias` so the Manager responds on the configured virtual host.
 Use the Service FQDN (stable across rollouts), not the pod name. Update it in
 `values.yaml` when you change the Service name or namespace.
 
+
+#### Certificate identity and Subject Alternative Names (SANs)
+
+The app container generates a **self-signed PKCS12 HTTPS keystore on first
+start** (PKCS12, not JKS, because only PKCS12 can carry SANs). These variables
+mirror the `TC_CERT_*` env vars in [`src/tcdocker-iam/.env`](../tcdocker-iam/.env)
+and are defined under the `tc.cert:` sub-block:
+
+| Variable | Purpose | Default |
+| :--- | :--- | :--- |
+| `tc.cert.org` | Certificate subject DN — Organizational Name. | `Avium Labs` |
+| `tc.cert.locality` | Certificate subject DN — Locality. | `Washington` |
+| `tc.cert.country` | Certificate subject DN — Country. | `US` |
+| `tc.cert.sans` | Extra Subject Alternative Names, appended to the baseline of `127.0.0.1`, `0.0.0.0`, and `TC_HOSTNAME_FQDN`. Comma-separated, colon-delimited entries, e.g. `"10.42.1.5,DNS:iiq.local"`. | `""` (baseline only) |
+| `tc.cert.validity` | Certificate validity in days (self-signed, generated on first start). | `180` |
+
+The baseline SANs (`127.0.0.1`, `0.0.0.0`, and `TC_HOSTNAME_FQDN`) are always
+present. Set `tc.cert.sans` to add extra entries — for example, the Ingress
+`host` (`iiq.local`) if you want clients to trust the HTTPS connector without an
+exception. Access the HTTPS connector on `tc.securePort` (default `8443`).
+
 ---
 
 ## Appendix
-
 
 ## 🔗 Connection Details
 
@@ -374,7 +555,7 @@ Use the Service FQDN (stable across rollouts), not the pod name. Update it in
 
 | Volume Name | Purpose | Default Size |
 | :--- | :--- | :--- |
-| `db-data` | PostgreSQL data files | 20Gi |
+| `tc-db-data` | PostgreSQL data files | 20Gi |
 | `tc-iam-webapps` | Tomcat web applications | 5Gi |
 | `tc-iam-backup` | Application backups | 5Gi |
 | `tc-iam-logs` | Tomcat and application logs | 2Gi |
@@ -384,29 +565,40 @@ Use the Service FQDN (stable across rollouts), not the pod name. Update it in
 
 ### Storage Class ownership & volume retention
 
-The chart **owns** the `local-path` StorageClass (`templates/storageclass.yaml`) with
-`reclaimPolicy: Retain`. This is what stops volume data loss on restart, rollout, or
-`helm uninstall`.
+> **Pod-based (Rancher) approach:** With the pod-based provisioner
+> ([1.1.2](#112-install-local-path-provisioner-pod-based--ranchers-documented-approach)),
+> the chart's StorageClass is **disabled** via `--set sc.enabled=false`, and the
+> **Rancher** `local-path` StorageClass (created by
+> `kubectl apply -f deploy/local-path-storage.yaml`) is the one the PVCs bind to. That
+> Rancher SC ships with `reclaimPolicy: Delete`, so volume retention is currently
+> **Delete**. See [A.1.1.2.7](#1127-reclaim-policy--left-at-delete-for-now) for how to
+> revisit `Retain` (e.g. via a separate StorageClass).
+
+The chart **no longer** creates a `local-path` StorageClass (its template was removed in
+favor of the pod-based Rancher provisioner). The **Rancher** `local-path` StorageClass
+(created by `kubectl apply -f deploy/local-path-storage.yaml`) is authoritative.
 
 - **Why Retain?** With `Delete`, deleting a PVC wipes its bound PersistentVolume (PV) and
   the data on the node. With `Retain`, the data survives.
 - **Existing PVs:** PVs do **not** inherit a StorageClass's reclaim policy. After
-  deploying the Retain StorageClass, migrate any already-bound PVs:
+  deploying a Retain StorageClass, migrate any already-bound PVs:
   ```sh
   ./scripts/migrate_pv_reclaim_policy.sh
   ```
 - **Existing cluster SC:** If the cluster already has a `local-path` SC with an immutable
-  `Delete` policy, patch it to `Retain` (if allowed) or let the chart own a fresh one.
-- **`helm uninstall`:** The chart-owned SC is kept (`sc.keep: true`), so `helm uninstall` +
+  `Delete` policy, patch it to `Retain` (if allowed).
+- **`helm uninstall`:** The chart no longer owns an SC, so `helm uninstall` +
   `helm install` is a clean, repeatable way to prove persistence end-to-end. See
-  **3d. Clean Re-install** for the full teardown-and-reinstall procedure.
+  **Clean Re-install** for the full teardown-and-reinstall procedure.
 
-### Verify retention
+
+### Verify Reclaim Policy
 
 ```sh
 kubectl get pv -n tck8s-iam -o custom-columns='NAME:.metadata.name,RECLAIM:.spec.persistentVolumeReclaimPolicy,STATUS:.status.phase'
 ```
-All PVs should show `Retain` and `Bound`.
+All PVs should show `Delete` and `Bound` (the Rancher SC default). See
+[A.1.1.2.7](#1127-reclaim-policy--left-at-delete-for-now) for how to switch to `Retain`.
 
 
 ## Ingress `apiVersion` fix
@@ -424,52 +616,12 @@ Traefik registers only `traefik.io/v1alpha1` and the standard
 `networking.k8s.io/v1`). The fix is already in
 [`templates/ingress.yaml`](templates/ingress.yaml).
 
+
 ## Image pull policy
 
 `app.imagePullPolicy` is set to `Always` in `values.yaml`, so a rebuilt
 `aviumlabs/tomcat-ant` image is re-pulled on every `helm install` (rather than
 being skipped as "already present").
-
-## Storage Class workaround
-
-This chart **owns** a `local-path` StorageClass with `reclaimPolicy: Retain`
-(`templates/storageclass.yaml`).
-
-> **Note:** The chart's `templates/storageclass.yaml` uses
-> `apiVersion: storage.k8s.io/v1` (the correct StorageClass version). With this
-> version, `helm install` creates the SC on supported clusters. If `helm install`
-> still fails with:
->
-> ```
-> resource mapping not found for name: "local-path" ... no matches for kind "StorageClass"
-> ```
->
-> pre-create the StorageClass, then install with `--set sc.enabled=false`:
->
-> ```sh
-> helm template . --show-only templates/storageclass.yaml | kubectl apply -f -
-> helm install tck8s-iam . -f values.yaml -f values-local.yaml --set sc.enabled=false --namespace tck8s-iam
-> ```
->
-> > The chart will not create the SC on this cluster, but the pre-created one
-> > (with `reclaimPolicy: Retain`) is what the PVCs need to bind. See the
-> > **💾 Volume & Persistence** section for how retention is enforced.
-
-
-> **Idempotent:** The `--ignore-not-found` flag (kubectl 1.19+) makes each delete a
-> no-op if the resource is already gone, so you can safely re-run the whole sequence
-> without errors such as `storageclasses.storage.k8s.io "local-path" not found`.
-
-> **What survives vs. what is wiped:**
-> - **Survives:** The data on each bound PV. With `reclaimPolicy: Retain` the
->   PVs are never deleted, so PostgreSQL data, webapps, backups, logs, conf, and
->   secrets all persist across the teardown.
-> - **Wiped:** PVCs, PVs, the StorageClass, the pods, the release, and all
->   namespace state.
->
-> If a cluster already has a `local-path` SC with an immutable `Delete` policy,
-> patch it to `Retain` first (or pre-create the SC and install with
-> `--set sc.enabled=false`).
 
 
 ## Archive
@@ -479,8 +631,76 @@ This chart **owns** a `local-path` StorageClass with `reclaimPolicy: Retain`
 kubectl delete pvc --all -n tck8s-iam
 ```
 
-**Delete the chart-owned StorageClass (cluster-scoped):**
+**Delete the Rancher `local-path` StorageClass (cluster-scoped):**
 ```sh
 kubectl delete sc local-path
+```
+
+
+### Historical Systemd Attempt
+
+> ⚠️ **Do not** run the provisioner as a systemd service. The systemd approach advertised
+> a `--provisioner-name` (`cluster.local/local-path-provisioner`) that did **not** match
+> the StorageClass `provisioner` field (`rancher.io/local-path`). A PVC bound to
+> StorageClass `local-path` is only ever claimed by a provisioner advertising the name
+> `rancher.io/local-path`, so the mismatch meant the provisioner never claimed PVCs and
+> every PVC stayed `Pending`. The pod-based Deployment advertises the correct
+> `rancher.io/local-path` provisioner name, so PVs bind correctly.
+
+
+#### Clean up any previously installed provisioner
+
+If you previously installed the provisioner as a systemd service (or as a pod-based Helm
+release), remove it first so its resources do not collide with the Rancher deploy:
+
+```sh
+# Remove the systemd service (if installed on the node):
+sudo systemctl disable --now local-path-provisioner
+sudo rm -f /etc/systemd/system/local-path-provisioner.service
+
+# Remove any leftover pod-based release/resources (idempotent):
+helm uninstall local-path-provisioner -n local-path-storage --ignore-not-found
+kubectl delete ns local-path-storage --ignore-not-found
+kubectl delete sa local-path-provisioner-service-account -A --ignore-not-found
+kubectl delete clusterrole local-path-provisioner-role --ignore-not-found
+kubectl delete clusterrolebinding local-path-provisioner-bind --ignore-not-found
+kubectl delete role local-path-provisioner-role -n local-path-storage --ignore-not-found
+kubectl delete rolebinding local-path-provisioner-bind -n local-path-storage --ignore-not-found
+```
+
+### Untested 
+
+
+#### Reclaim policy — left at Delete for now
+
+The Rancher StorageClass ships with `reclaimPolicy: Delete`. Retaining volume data across
+`helm uninstall`/reinstall is a known gap with the pod-based Rancher SC: the
+`reclaimPolicy` field is **immutable** once the SC exists, and the chart's Retain SC is
+disabled via `--set sc.enabled=false`. This is intentionally left at `Delete` for now;
+revisit `Retain` later, possibly via a separate StorageClass to avoid the chart/Rancher
+ownership conflict (see the **💾 Volume & Persistence** section).
+
+To change it to `Retain` (only while **no PVs are bound**):
+
+```sh
+kubectl patch sc local-path -p '{"reclaimPolicy":"Retain"}' --type=merge
+```
+
+> ⚠️ **Do not** patch to `Retain` after any PVC has bound — Kubernetes rejects it with
+> `reclaimPolicy Invalid value: Retain: field is immutable`.
+
+**Remove the Rancher local-path-provisioner resources:**
+```sh
+kubectl delete ns local-path-storage --ignore-not-found
+kubectl delete sa local-path-provisioner-service-account -A --ignore-not-found
+kubectl delete clusterrole local-path-provisioner-role --ignore-not-found
+kubectl delete clusterrolebinding local-path-provisioner-bind --ignore-not-found
+kubectl delete role local-path-provisioner-role -n local-path-storage --ignore-not-found
+kubectl delete rolebinding local-path-provisioner-bind -n local-path-storage --ignore-not-found
+```
+
+**Re-install the local-path-provisioner:**
+```sh
+kubectl apply -f https://raw.githubusercontent.com/rancher/local-path-provisioner/master/deploy/local-path-storage.yaml
 ```
 
