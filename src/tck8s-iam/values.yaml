@@ -10,35 +10,16 @@ ingress:
   host: iiq.local
 
 # Storage Class
-# The chart OWNS the `local-path` StorageClass (rendered from templates/storageclass.yaml)
-# so volume persistence behavior is version-controlled and identical on every install.
-#
-# CRITICAL: reclaimPolicy must be "Retain". When a PVC is deleted, its bound PersistentVolume
-# (and the data on the node) is KEPT. With "Delete" the data is permanently wiped on PVC
-# deletion (e.g. `helm uninstall`, namespace recreation, or an upgrade that renames a PVC).
-#
-# Ownership & lifecycle:
-#   - Deploying the chart creates the SC. It is idempotent: if the SC already exists, Helm
-#     leaves it alone.
-#   - On `helm uninstall` the chart-OWNED SC is removed UNLESS `keep: true`. The underlying
-#     PersistentVolumes retain their data independently of the SC, so data is safe either way.
-#     Keeping the SC (keep: true) makes `helm uninstall` + `helm install` a clean, repeatable
-#     way to prove end-to-end persistence.
+# The chart does NOT create a StorageClass. The `local-path` StorageClass is owned by the
+# pod-based Rancher `local-path-provisioner` (deployed via
+# `kubectl apply -f deploy/local-path-storage.yaml`), so this block is intentionally removed.
+# Install with `--set sc.enabled=false` to keep Helm from creating a conflicting SC.
 #
 # Migrating EXISTING PersistentVolumes:
 #   Existing PVs do NOT inherit a StorageClass's reclaimPolicy. Run the migration script
-#   AFTER deploying the Retain SC so upgrades preserve data:
+#   AFTER deploying a Retain StorageClass so upgrades preserve data:
 #       ./scripts/migrate_pv_reclaim_policy.sh
 #   (Safe: it only sets reclaimPolicy=Retain; it never deletes anything.)
-sc:
-  enabled: true
-  keep: true
-  name: local-path
-  provisioner: rancher.io/local-path
-  reclaimPolicy: Retain
-  volumeBindingMode: WaitForFirstConsumer
-  allowVolumeExpansion: false
-  isDefault: false
 
 # Tomcat Manager environment settings. These mirror the TC_* contract used by
 # the tomcat-ant-img container (see tomcat-ant-img/.env and its README). They
@@ -64,15 +45,26 @@ tc:
   # NOT exist in Kubernetes. Set this to the pod CIDR from your CNI (Calico:
   # CALICO_IPV4POOL_CIDR).
   # Loopback, Calico pod CIDR, and the host network CIDR (where Traefik-terminated
-  # traffic to the Tomcat Manager originates). The last entry is what the Manager's
-  # RemoteCIDRValve sees for deploy requests.
+  # traffic to the Tomcat Manager originates).
   remoteAddrAllow: "127.0.0.0/8,10.1.0.0/16,192.168.1.0/24"
+  #
+  # Certificate identity and Subject Alternative Names (SANs). These mirror the
+  # TC_CERT_* env vars in src/tcdocker-iam/.env (the container generates a
+  # self-signed PKCS12 HTTPS keystore on first start). Overridable from
+  # values-local.yaml. Defaults match the historical tomcat-ant-img conf values.
+  cert:
+    org: "Avium Labs"
+    locality: "Washington"
+    country: "US"
+    sans: "DNS:iiq.local"   # Extra SANs, appended to the baseline of 127.0.0.1, 0.0.0.0, and hostnameFqdn.
+               # Comma-separated, colon-delimited entries, e.g. "10.42.1.5,DNS:iiq.local".
+    validity: 180   # Certificate validity in days.
 
 # Database Configuration
 db:
   host: tck8s-iam-db
   port: 5432
-  image: "postgres:15-alpine3.24"
+  image: "postgres:15-alpine3.25"
   user: postgres
   database: app_db
   schemaSecretName: db-secret
@@ -99,35 +91,35 @@ app:
 # Volume Settings
 # We map your named volumes to PersistentVolumeClaims
 volumes:
-  tck-db-data:
+  tc-db-data:
     size: 20Gi
     storageClassName: local-path
     accessModes: [ReadWriteOnce]
-  tck-iam-backup:
+  tc-iam-backup:
     size: 5Gi
     storageClassName: local-path
     accessModes: [ReadWriteOnce]
-  tck-iam-logs:
+  tc-iam-logs:
     size: 2Gi
     storageClassName: local-path
     accessModes: [ReadWriteOnce]
-  tck-iam-conf:
+  tc-iam-conf:
     size: 1Gi
     storageClassName: local-path
     accessModes: [ReadWriteOnce]
-  tck-iam-secrets:
+  tc-iam-secrets:
     size: 1Gi
     storageClassName: local-path
     accessModes: [ReadWriteOnce]
-  tck-iam-webapps:
+  tc-iam-webapps:
     size: 5Gi
     storageClassName: local-path
     accessModes: [ReadWriteOnce]
 
 # PVC Name Suffixes
 pvcSuffixes:
-  backup: tck-iam-backup
-  logs: tck-iam-logs
-  conf: tck-iam-conf
-  secrets: tck-iam-secrets
-  webapps: tck-iam-webapps
+  backup: tc-iam-backup
+  logs: tc-iam-logs
+  conf: tc-iam-conf
+  secrets: tc-iam-secrets
+  webapps: tc-iam-webapps
