@@ -42,7 +42,7 @@ spec:
       volumes:
         - name: db-data
           persistentVolumeClaim:
-            claimName: {{ include "tck8s-iam.fullname" . }}-db-data
+            claimName: {{ include "tck8s-iam.fullname" . }}-tc-db-data
         - name: dbpass
           secret:
             secretName: {{ include "tck8s-iam.fullname" . }}-{{ .Values.db.schemaSecretName }}

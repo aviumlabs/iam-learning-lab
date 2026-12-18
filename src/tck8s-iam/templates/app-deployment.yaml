@@ -53,6 +53,18 @@ spec:
               value: {{ .Values.tc.securePort | quote }}
             - name: TC_REMOTE_ADDR_ALLOW
               value: {{ .Values.tc.remoteAddrAllow | quote }}
+            # Certificate identity and SANs for the self-signed HTTPS keystore
+            # (mirrors the TC_CERT_* env vars in src/tcdocker-iam/.env).
+            - name: TC_CERT_ORG
+              value: {{ .Values.tc.cert.org | quote }}
+            - name: TC_CERT_LOCALITY
+              value: {{ .Values.tc.cert.locality | quote }}
+            - name: TC_CERT_COUNTRY
+              value: {{ .Values.tc.cert.country | quote }}
+            - name: TC_CERT_SANS
+              value: {{ .Values.tc.cert.sans | default "" | quote }}
+            - name: TC_CERT_VALIDITY
+              value: {{ .Values.tc.cert.validity | quote }}
             - name: PG_HOST
               value: {{ .Values.db.host | quote }}
             - name: PG_PORT
