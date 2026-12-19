@@ -7,4 +7,6 @@ metadata:
 data:
   iiqdeptools.py: |
 {{ .Files.Get "scripts/iam-deptools/src/iiqdeptools.py" | indent 4 }}
+  verify_installation.sh: |
+{{ .Files.Get "scripts/iam-deptools/src/verify_installation.sh" | indent 4 }}
 

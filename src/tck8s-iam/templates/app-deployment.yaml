@@ -93,6 +93,9 @@ spec:
             - name: script-volume
               mountPath: /usr/local/bin/iiqdeptools.py
               subPath: iiqdeptools.py
+            - name: script-volume
+              mountPath: /opt/backup/verify_installation.sh
+              subPath: verify_installation.sh
             - name: dbpass 
               mountPath: /etc/secrets
               readOnly: true
