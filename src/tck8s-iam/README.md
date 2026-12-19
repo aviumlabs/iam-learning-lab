@@ -594,7 +594,7 @@ curl -k https://iiq.local/identityiq/login.jsf
 **No port-forward needed.** The compose.yaml already maps the Tomcat connectors to
 the host, so you can reach the app directly:
 
-- **HTTP connector** on `http://localhost:8090/identityiq/login.jsf`
+- **HTTP connector** on `http://localhost:8090/`
 - **HTTPS connector** on `https://localhost:8443/identityiq/login.jsf` (use `-k` to
   skip verification of the self-signed keystore; the cert is not IP-pinned)
 
