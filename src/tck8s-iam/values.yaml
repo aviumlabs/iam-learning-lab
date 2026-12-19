@@ -9,12 +9,20 @@ project_root: /iam-learning-lab/src/tck8s-iam
 ingress:
   host: iiq.local
 
-# Storage Class
-# The chart does NOT create a StorageClass. The `local-path` StorageClass is owned by the
-# pod-based Rancher `local-path-provisioner` (deployed via
-# `kubectl apply -f deploy/local-path-storage.yaml`), so this block is intentionally removed.
-# Install with `--set sc.enabled=false` to keep Helm from creating a conflicting SC.
-#
+# Storage
+# The chart does NOT create a StorageClass. Which StorageClass (if any) the PVCs bind to
+# is deployment-specific:
+#   - microk8s: the `local-path` SC owned by the pod-based Rancher
+#     `local-path-provisioner` (deployed via `kubectl apply -f deploy/local-path-storage.yaml`).
+#   - Docker Desktop: the native Docker volume driver (`local`/`docker-volumes`) needs no
+#     StorageClass at all, so leave `storage.defaultClassName` empty and let the cluster
+#     pick its default provisioner.
+# `storage.defaultClassName` is applied to every volume that does not set its own
+# `storageClassName`. Leave it empty for Docker Desktop / most clouds; set it to
+# `local-path` when deploying on microk8s.
+storage:
+  defaultClassName: ""   # microk8s: "local-path"
+
 # Migrating EXISTING PersistentVolumes:
 #   Existing PVs do NOT inherit a StorageClass's reclaimPolicy. Run the migration script
 #   AFTER deploying a Retain StorageClass so upgrades preserve data:
@@ -93,27 +101,27 @@ app:
 volumes:
   tc-db-data:
     size: 20Gi
-    storageClassName: local-path
+    storageClassName: ""   # override storage.defaultClassName per volume if needed
     accessModes: [ReadWriteOnce]
   tc-iam-backup:
     size: 5Gi
-    storageClassName: local-path
+    storageClassName: ""   # override storage.defaultClassName per volume if needed
     accessModes: [ReadWriteOnce]
   tc-iam-logs:
     size: 2Gi
-    storageClassName: local-path
+    storageClassName: ""   # override storage.defaultClassName per volume if needed
     accessModes: [ReadWriteOnce]
   tc-iam-conf:
     size: 1Gi
-    storageClassName: local-path
+    storageClassName: ""   # override storage.defaultClassName per volume if needed
     accessModes: [ReadWriteOnce]
   tc-iam-secrets:
     size: 1Gi
-    storageClassName: local-path
+    storageClassName: ""   # override storage.defaultClassName per volume if needed
     accessModes: [ReadWriteOnce]
   tc-iam-webapps:
     size: 5Gi
-    storageClassName: local-path
+    storageClassName: ""   # override storage.defaultClassName per volume if needed
     accessModes: [ReadWriteOnce]
 
 # PVC Name Suffixes

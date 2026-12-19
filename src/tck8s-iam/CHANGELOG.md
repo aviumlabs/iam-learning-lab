@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.11] - 2026-12-18
+### Changed
+- Made PVC `storageClassName` configurable so the chart runs on both microk8s and
+  Docker Desktop. Added a new `storage.defaultClassName` value (default `""`) applied
+  to every volume that does not set its own `storageClassName`. Leave it empty for
+  Docker Desktop (uses the native volume driver / cluster default provisioner); set it
+  to `local-path` on microk8s. Per-volume overrides are supported via
+  `-set volumes.<name>.storageClassName=...`. The `templates/pvc.yaml` render now
+  emits `storageClassName` only when a class is actually set.
+
 ## [1.0.10] - 2026-11-30
 ### Added
 - Incorporated the `tomcat-ant-img` `TC_*` environment contract into the

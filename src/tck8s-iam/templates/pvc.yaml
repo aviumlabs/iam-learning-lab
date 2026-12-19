@@ -1,3 +1,4 @@
+{{- $default := .Values.storage.defaultClassName }}
 {{- range $name, $size := .Values.volumes }}
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -12,8 +13,9 @@ spec:
   resources:
     requests:
       storage: {{ $size.size }}
-  {{- if $size.storageClassName }}
-  storageClassName: {{ $size.storageClassName }}
+  {{- $class := ($size.storageClassName | default $default) }}
+  {{- if $class }}
+  storageClassName: {{ $class | quote }}
   {{- end }}
 ---
 {{- end }}
