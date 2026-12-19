@@ -50,7 +50,7 @@ helm install traefik \
   traefik/traefik \
   --namespace ingress \
   --create-namespace \
-  --set image.tag=v3.6.2 \
+  --set image.tag=v3.8.2 \
   --wait \
   --timeout 10m
 ```
@@ -87,7 +87,7 @@ helm install traefik \
   traefik/traefik \
   --namespace ingress \
   --create-namespace \
-  --set image.tag=v3.6.2 \
+  --set image.tag=v3.8.2 \
   --wait \
   --timeout 10m
 ``` 
