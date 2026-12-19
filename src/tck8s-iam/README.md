@@ -83,10 +83,14 @@ helm install traefik \
 > The chart's `ingress.yaml` uses Traefik v3 annotations and routes to the Tomcat
 > HTTP connector, so it works against the Docker Desktop controller.
 
-To let Traefik front the app on the host, port-forward it:
+To let Traefik front the app on the host, port-forward it. **Use non-privileged host
+ports (>= 1024)** — macOS Docker Desktop reserves ports below 1024 for the system, so
+`80:80`/`443:443` will fail. Access the app directly on the mapped ports instead
+(`8090`/`8443`, below).
 
 ```sh
-kubectl -n ingress port-forward svc/traefik 80:80 443:443
+kubectl -n ingress port-forward svc/traefik 8080:80
+# then: curl -k http://localhost:8080/identityiq/login.jsf   (HTTP, not HTTPS)
 ```
 
 
@@ -112,7 +116,7 @@ helm install traefik \
   traefik/traefik \
   --namespace ingress \
   --create-namespace \
-  --set image.tag=v3.6.2 \
+  --set image.tag=v3.8.2 \
   --wait \
   --timeout 10m
 ``` 
@@ -612,13 +616,24 @@ From the host, reach the app through Traefik with the hostname:
 curl -k https://iiq.local/identityiq/login.jsf
 ```
 
+**No port-forward needed.** The compose.yaml already maps the Tomcat connectors to
+the host, so you can reach the app directly:
+
+- **HTTP connector** on `http://localhost:8090/`
+- **HTTPS connector** on `https://localhost:8443/identityiq/login.jsf` (use `-k` to
+  skip verification of the self-signed keystore; the cert is not IP-pinned)
+
+This is the simplest option and avoids privileged-port forwarding entirely.
+
 - `-k` skips certificate verification for convenience; the hostname is still
   validated by the server's SAN.
 - If you prefer to avoid editing `/etc/hosts`, port-forward the Traefik service
-  instead:
+  instead. **Use a non-privileged host port** (>= 1024); macOS Docker Desktop blocks
+  privileged ports below 1024. Or access the app directly on the mapped ports
+  (`8090`/`8443`, below).
   ```sh
-  kubectl port-forward svc/traefik -n ingress 80:80
-  # then: curl -k http://localhost/identityiq/login.jsf   (HTTP, not HTTPS)
+  kubectl port-forward svc/traefik -n ingress 8080:80
+  # then: curl -k http://localhost:8080/identityiq/login.jsf   (HTTP, not HTTPS)
   ```
 
 
