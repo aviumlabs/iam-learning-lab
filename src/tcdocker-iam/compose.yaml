@@ -17,6 +17,7 @@ services:
       - tcd-iam-inst-webapps:/opt/tomcat/instances/${TC_INSTANCE_NAME}/webapps
       - ../ssb:/opt/tomcat/ssb
       - ./scripts/iam-deptools/src/iiqdeptools.py:/usr/local/bin/iiqdeptools.py
+      - ./scripts/iam-deptools/src/verify_installation.sh:/opt/backup/verify_installation.sh
     ports:
       - "8090:8090"
       - "8443:8443"
