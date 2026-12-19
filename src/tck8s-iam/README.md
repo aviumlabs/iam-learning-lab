@@ -18,6 +18,8 @@ To pull the file into your current session, run:
 cat .agents/agents/AGENTS.md
 ```
 
+`git submodule update --init --remote`
+
 
 ## [1]  🚀 New Install
 
@@ -88,13 +90,12 @@ ports (>= 1024)** — macOS Docker Desktop reserves ports below 1024 for the sys
 `80:80`/`443:443` will fail. Access the app directly on the mapped ports instead
 (`8090`/`8443`, below).
 
-```sh
-kubectl -n ingress port-forward svc/traefik 8080:80
-# then: curl -k http://localhost:8080/identityiq/login.jsf   (HTTP, not HTTPS)
-```
-
 
 ##### [1.1.1.2] Other clusters (install Traefik via Helm)
+
+```sh
+kubectl create namespace ingress
+```
 
 **Add the Traefik Helm repository:**
 ```sh
@@ -123,12 +124,75 @@ helm install traefik \
 
 **Verify Traefik is running:**
 ```sh
-kubectl -n ingress get pods,services,daemonsets
+kubectl -n ingress get pods,services
 ```
 
 ```sh
 kubectl -n ingress rollout status ds/traefik
 ```  
+
+#### [1.1.1.3] MetalLB (bare-metal / kubeadm clusters)
+
+> **Docker Desktop:** Skip this section. Docker Desktop doesn't run MetalLB —
+> port-forward or NodePort (below) is enough.
+
+MetalLB is a **LoadBalancer controller** for clusters without a cloud provider
+(kubeadm, bare-metal, or Docker Desktop). It gives `LoadBalancer` services a real
+IP so `https://iiq.local` works without port-forwarding.
+
+MetalLB is **not** a replacement for Traefik — they work together:
+
+| | MetalLB | Traefik |
+|---|---|---|
+| Layer | L4 (network) | L7 (application) |
+| Role | Assigns a real IP to `LoadBalancer` services | Routes requests to the app (8090) |
+| Needed on | Bare-metal / kubeadm | Any cluster wanting routing |
+
+**Install MetalLB:**
+```sh
+kubectl apply -f https://raw.githubusercontent.com/metallb/metallb/main/manifests/manifests.yaml
+kubectl apply -f https://raw.githubusercontent.com/metallb/manifests/main/config/crd/metallb.io_crd.yaml
+```
+
+**Configure an address pool** (adjust the range to your cluster's subnet):
+```sh
+kubectl apply -f - <<EOF
+apiVersion: metallb.io/v1beta1
+kind: IPAddressPool
+metadata:
+  name: pool
+  namespace: metallb
+spec:
+  addresses:
+  - 192.168.2.100-192.168.2.200
+EOF
+```
+
+**Assign an IP to the Traefik service:**
+```sh
+kubectl patch svc traefik -n ingress -p '{"spec":{"loadBalancerIP":"192.168.2.100"}}'
+```
+
+**Verify the LoadBalancer IP is assigned:**
+```sh
+kubectl get svc traefik -n ingress -o wide
+```
+
+You should now see a real IP in the `EXTERNAL-IP` column. Add it to `/etc/hosts`:
+
+```sh
+echo "192.168.2.100 iiq.local" | sudo tee -a /etc/hosts
+```
+
+Then access the app directly:
+
+```sh
+curl -k https://iiq.local/identityiq/login.jsf
+```
+
+> **Should MetalLB be the default instead of Traefik?** No. MetalLB provides the IP;
+> Traefik does the routing. Install both on bare-metal clusters: MetalLB for the IP,
+> Traefik for the routing. On Docker Desktop, skip MetalLB and use NodePort instead.
 
 #### [1.1.2] Install Local-Path-Provisioner
 
@@ -283,9 +347,13 @@ source of truth for the password.
 
 **Derive the cluster secret from .secret_db:**
 ```sh
+kubectl create namespace tck8s-iam
+```
+
+```sh
 python3 scripts/iam-deptools/src/setup_secrets.py \
   --name tck8s-iam-db-secret \
-  --keys ".secret_db=$(cat src/tck8s-iam/.secret_db)" \
+  --keys ".secret_db=$(cat .secret_db)" \
   --namespace tck8s-iam
 ```
 
@@ -376,11 +444,12 @@ kubectl exec $APP_POD -it -n tck8s-iam -- /bin/ash
 
 #### [1.4.3] Verify the IdentityIQ Database Schema
 
-`verify_installation.sh` is mounted into the app container at `/opt/backup/` and
-verifies that the IdentityIQ schema was created correctly. It checks for the `spadmin`
-identity and four core schema tables (`spt_object_config`, `spt_custom`,
-`spt_service_definition`, `spt_task_definition`). The full report is written to
-`/opt/backup/iiq-init-verify-result.txt` and printed to stdout.
+`verify_installation.sh` is mounted into the app container at
+`/opt/backup/verify_installation.sh` and verifies that the IdentityIQ schema was
+created correctly. It confirms the `spadmin` identity and four core schema tables
+(`spt_object_config`, `spt_custom`, `spt_service_definition`, `spt_task_definition`).
+The full report is written to `/opt/backup/iiq-init-verify-result.txt` **and** printed
+to stdout.
 
 ```sh
 APP_POD=$(kubectl get pods -n tck8s-iam -l app=tck8s-iam-app -o jsonpath='{.items[0].metadata.name}')
@@ -418,9 +487,10 @@ PASS: spt_object_config table exists (spt_object_config)
 RESULT: INSTALLATION VERIFICATION PASSED
 ```
 
-The script exits `0` if all checks pass and `1` if any fail. Connection parameters
-(`IIQ_DB_HOST`, `IIQ_DB_PORT`, `IIQ_DB_USER`, `IIQ_DB_NAME`, `PGPASSFILE`, `REPORT_FILE`)
-are overridable via environment variables.
+The script always exits `0`; inspect the `SUMMARY` (PASSED/FAILED counts) and the
+`RESULT:` line for the outcome. Connection parameters (`IIQ_DB_HOST`, `IIQ_DB_PORT`,
+`IIQ_DB_USER`, `IIQ_DB_NAME`, `PGPASSFILE`, `REPORT_FILE`) are overridable via
+environment variables.
 
 
 ## [2] Clean Re-install
