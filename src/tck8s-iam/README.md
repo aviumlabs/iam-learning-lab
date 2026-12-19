@@ -45,12 +45,37 @@ Use the `ingress` namespace to match the chart's convention:
 kubectl create namespace ingress
 ```
 
+**Add the Traefik Helm repository:**
+```sh
+helm repo add traefik https://traefik.github.io/charts
+```
+
+```sh
+helm repo update
+```
+
+** Search to confirm the chart:**
+```sh
+helm search repo traefik/traefik
+```
+
+> 
+> NAME                    CHART VERSION   APP VERSION     DESCRIPTION
+> traefik/traefik         43.3.1          v3.8.2          A Traefik based Kubernetes ingress controller
+> traefik/traefik-crds    1.18.0                          A Traefik based Kubernetes ingress controller
+> traefik/traefik-hub     4.2.0           v2.11.0         Traefik Hub Ingress Controller
+> traefik/traefik-mesh    4.1.1           v1.4.8          Traefik Mesh - Simpler Service Mesh
+> traefik/traefikee       4.2.15          v2.12.15        Traefik Enterprise is a unified cloud-native ne...
+>  
+
+Adjust the `image.tag` based on the version installed:
+
 ```sh
 helm install traefik \
   traefik/traefik \
   --namespace ingress \
   --create-namespace \
-  --set image.tag=v3.6.2 \
+  --set image.tag=v3.8.2 \
   --wait \
   --timeout 10m
 ```
