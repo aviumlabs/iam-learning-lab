@@ -160,3 +160,21 @@ Use **Conventional Commits**: `type(scope): subject`.
 - One logical change per commit; write a short body describing *why*, not *what*.
 - Avoid `wip:` for anything you intend to land — reword it before pushing.
 - Commit the submodule's own changes, then commit the parent repo's pointer bump separately.
+
+## Commit & push approval
+
+Two hard rules, in force for every change in this repo:
+
+1. **Present commit messages for approval before committing.** After staging a
+   change, list each commit message (subject + body) and wait for explicit
+   approval. Do **not** commit on your own initiative — the operator reviews the
+   messages first.
+
+2. **Present `git push` events for approval before pushing.** Before running any
+   `git push`, show the branch, the commits being pushed (e.g.
+   `old..new`), and the target remote/branch, then wait for explicit approval.
+   Do **not** push on your own initiative.
+
+Both rules apply to every repo involved (e.g. `iam-learning-lab` and the
+canonical `iam-deptools` parent), and to pushes on both the local branch and the
+submodule's remote-tracking branch.
