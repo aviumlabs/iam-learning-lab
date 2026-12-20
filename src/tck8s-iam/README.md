@@ -35,63 +35,9 @@ Section 1.1 and 1.2 are only required for the initial configuration of the Kuber
 environment.
 
 
-#### [1.1.1] Install Traefik via Helm                                                                                                                                                                   
-##### [1.1.1.1] Docker Desktop (install Traefik)
+#### [1.1.1] Microk8s Traefik Install via Helm                                                                                                                                                                   
 
-Docker Desktop ships Traefik v3 in its `docker-desktop` cluster, but it is **not
-installed as a running Service or Ingress resource** out of the box. If
-`kubectl -n docker-desktop get svc,ingress` returns *No resources found*, install it.
-Use the `ingress` namespace to match the chart's convention:
-
-```sh
-kubectl create namespace ingress
-```
-
-**Add the Traefik Helm repository:**
-```sh
-helm repo add traefik https://traefik.github.io/charts
-```
-
-```sh
-helm repo update
-```
-
-** Search to confirm the chart:**
-```sh
-helm search repo traefik/traefik
-```
-
-> 
-> NAME                    CHART VERSION   APP VERSION     DESCRIPTION
-> traefik/traefik         43.3.1          v3.8.2          A Traefik based Kubernetes ingress controller
-> traefik/traefik-crds    1.18.0                          A Traefik based Kubernetes ingress controller
-> traefik/traefik-hub     4.2.0           v2.11.0         Traefik Hub Ingress Controller
-> traefik/traefik-mesh    4.1.1           v1.4.8          Traefik Mesh - Simpler Service Mesh
-> traefik/traefikee       4.2.15          v2.12.15        Traefik Enterprise is a unified cloud-native ne...
->  
-
-Adjust the `image.tag` based on the version installed:
-
-```sh
-helm install traefik \
-  traefik/traefik \
-  --namespace ingress \
-  --create-namespace \
-  --set image.tag=v3.8.2 \
-  --wait \
-  --timeout 10m
-```
-
-> The chart's `ingress.yaml` uses Traefik v3 annotations and routes to the Tomcat
-> HTTP connector, so it works against the Docker Desktop controller.
-
-To let Traefik front the app on the host, port-forward it. **Use non-privileged host
-ports (>= 1024)** — macOS Docker Desktop reserves ports below 1024 for the system, so
-`80:80`/`443:443` will fail. Access the app directly on the mapped ports instead
-(`8090`/`8443`, below).
-
-
-##### [1.1.1.2] Other clusters (install Traefik via Helm)
+##### [1.1.1.2] Microk8s Traefik Install
 
 ```sh
 kubectl create namespace ingress
@@ -131,70 +77,8 @@ kubectl -n ingress get pods,services
 kubectl -n ingress rollout status ds/traefik
 ```  
 
-#### [1.1.1.3] MetalLB (bare-metal / kubeadm clusters)
 
-> **Docker Desktop:** Skip this section. Docker Desktop doesn't run MetalLB —
-> port-forward or NodePort (below) is enough.
-
-MetalLB is a **LoadBalancer controller** for clusters without a cloud provider
-(kubeadm, bare-metal, or Docker Desktop). It gives `LoadBalancer` services a real
-IP so `https://iiq.local` works without port-forwarding.
-
-MetalLB is **not** a replacement for Traefik — they work together:
-
-| | MetalLB | Traefik |
-|---|---|---|
-| Layer | L4 (network) | L7 (application) |
-| Role | Assigns a real IP to `LoadBalancer` services | Routes requests to the app (8090) |
-| Needed on | Bare-metal / kubeadm | Any cluster wanting routing |
-
-**Install MetalLB:**
-```sh
-kubectl apply -f https://raw.githubusercontent.com/metallb/metallb/main/manifests/manifests.yaml
-kubectl apply -f https://raw.githubusercontent.com/metallb/manifests/main/config/crd/metallb.io_crd.yaml
-```
-
-**Configure an address pool** (adjust the range to your cluster's subnet):
-```sh
-kubectl apply -f - <<EOF
-apiVersion: metallb.io/v1beta1
-kind: IPAddressPool
-metadata:
-  name: pool
-  namespace: metallb
-spec:
-  addresses:
-  - 192.168.2.100-192.168.2.200
-EOF
-```
-
-**Assign an IP to the Traefik service:**
-```sh
-kubectl patch svc traefik -n ingress -p '{"spec":{"loadBalancerIP":"192.168.2.100"}}'
-```
-
-**Verify the LoadBalancer IP is assigned:**
-```sh
-kubectl get svc traefik -n ingress -o wide
-```
-
-You should now see a real IP in the `EXTERNAL-IP` column. Add it to `/etc/hosts`:
-
-```sh
-echo "192.168.2.100 iiq.local" | sudo tee -a /etc/hosts
-```
-
-Then access the app directly:
-
-```sh
-curl -k https://iiq.local/identityiq/login.jsf
-```
-
-> **Should MetalLB be the default instead of Traefik?** No. MetalLB provides the IP;
-> Traefik does the routing. Install both on bare-metal clusters: MetalLB for the IP,
-> Traefik for the routing. On Docker Desktop, skip MetalLB and use NodePort instead.
-
-#### [1.1.2] Install Local-Path-Provisioner
+#### [1.1.2] Microk8s Local-Path-Provisioner Install
 
 > **Docker Desktop:** Skip this section. Docker Desktop uses its native named-volume
 > driver, so no provisioner is needed. Leave `storage.defaultClassName` empty in
@@ -240,6 +124,9 @@ kubectl get sc local-path -o custom-columns=NAME:.metadata.name,PROVISIONER:.pro
 
 First, configure your local development settings. This allows the Kubernetes manifests 
 to map your local development files (like the `ssb` source code) into the containers.
+
+**Note:** Docker Desktop provisioning method needs to be set to `kubeadm` for the 
+`ssb` bind mount to work.
 
 
 ##### [1.1.3.1] Generate `values-local.yaml`
@@ -372,7 +259,7 @@ the Ingress rules, and the necessary persistent volumes.
 helm install tck8s-iam ./ -f values.yaml -f values-local.yaml --set sc.enabled=false --set storage.defaultClassName=local-path --namespace tck8s-iam
 ```
 
-**docker-destop, use Docker Desktop default provisioner:**
+**docker-destop, uses Docker Desktop default provisioner:**
 ```sh
 helm install tck8s-iam ./ -f values.yaml -f values-local.yaml --set sc.enabled=false --namespace tck8s-iam
 ```
@@ -401,6 +288,36 @@ schema → import init files). It is **not** idempotent; re-running it fails at 
 console-import step with `SailPointConsole$AuthenticationException: No user specified`.
 For a re-deploy, run `--update --update-schema` instead (see the **💾 Volume & Persistence** 
 section for the re-deploy path).
+
+
+#### [1.3.1] Docker Desktop Access (background port-forward)
+
+Rather than install Traefik, port-forward the app service directly in the background. 
+This is the simplest local-access path — it needs no `/etc/hosts` entry, no Host header, 
+and no Traefik routing configuration.
+
+```sh
+# Background port-forward (survives closing the terminal):
+nohup kubectl port-forward svc/tck8s-iam-service -n tck8s-iam 8090:8090 8443:8443 \
+    > /tmp/iiq-portfwd.log 2>&1 &
+```
+
+- `8090:8090` forwards the host port to the Tomcat **HTTP** connector.
+- `8443:8443` forwards the host port to the Tomcat **HTTPS** connector.
+
+Verify it's running (logs go to `/tmp/iiq-portfwd.log`):
+```sh
+tail -f /tmp/iiq-portfwd.log
+```
+
+Access the app directly on the mapped host ports — **no privileged ports, no sudo**:
+
+- **HTTP connector** on `http://localhost:8080/`
+- **HTTPS connector** on `https://localhost:8443/identityiq/login.jsf` (use `-k` to skip
+  verification of the self-signed keystore; the cert is not IP-pinned)
+
+> Stop the port-forward with `pkill -f "port-forward svc/tck8s-iam-service"` or
+> `lsof -i :8080`. It is a local-only convenience and will not survive a reboot.
 
 
 ### [1.4] Verification
@@ -638,10 +555,47 @@ are ignored when a mode is given.
 ## [5] 🛠 Configuration & Networking
 
 
-### [5.1]  External Access (Traefik Ingress)
-Instead of using `NodePort`, this project uses **Traefik Ingress** for external 
-traffic. This allows for standard HTTP/HTTPS routing and avoids Kubernetes port 
-range restrictions.
+### [5.1]  External Access
+
+This project uses **Traefik Ingress** for external (cloud) traffic, but on Docker
+Desktop the simplest local-access path is a **background port-forward** of the app
+service directly — no Traefik install, no `/etc/hosts` entry, and no Host header.
+
+#### Docker Desktop: background port-forward (recommended)
+
+Port-forward the app service directly in the background. **Use non-privileged host
+ports (>= 1024)** — macOS Docker Desktop reserves ports below 1024 for the system, so
+`80:80`/`443:443` will fail. The `nohup` form backgrounds it and lets it survive
+closing the terminal:
+
+```sh
+nohup kubectl port-forward svc/tck8s-iam-service -n tck8s-iam 8080:8090 8443:8443 \
+    > /tmp/iiq-portfwd.log 2>&1 &
+```
+
+- `8080:8090` forwards the host port to the Tomcat **HTTP** connector.
+- `8443:8443` forwards the host port to the Tomcat **HTTPS** connector.
+
+Access the app directly on the mapped host ports:
+
+- **HTTP connector** on `http://localhost:8080/`
+- **HTTPS connector** on `https://localhost:8443/identityiq/login.jsf` (use `-k` to skip
+  verification of the self-signed keystore; the cert is not IP-pinned)
+
+Verify it's running (logs go to `/tmp/iiq-portfwd.log`):
+```sh
+tail -f /tmp/iiq-portfwd.log
+```
+
+> Stop it with `pkill -f "port-forward svc/tck8s-iam-service"` or `lsof -i :8080`. It
+> is a local-only convenience and will not survive a reboot.
+
+
+#### External access via Traefik Ingress (microk8s / cloud)
+
+Instead of a port-forward, this project uses **Traefik Ingress** for external traffic.
+This allows for standard HTTP/HTTPS routing and avoids Kubernetes port range
+restrictions.
 
 The Traefik ingress terminates TLS at the ingress (port 80) and forwards
 **plain HTTP** to the Tomcat HTTP connector (`tc.nonSecurePort`, default 8090).
@@ -651,7 +605,7 @@ attempting TLS verification of the backend would cause Traefik to return
 `HTTP 500`. Route to the HTTP port so the application handles the protocol
 logic.
 
-#### Resolving the `iiq.local` hostname
+##### Resolving the `iiq.local` hostname
 
 Traefik is the microk8s **built-in ingress controller** (not a cloud LoadBalancer),
 so the cluster does not provide DNS for the ingress `host`. You must map `iiq.local`
@@ -678,22 +632,13 @@ at `127.0.0.1` — that serves Traefik's *default* certificate, which has no
 name matches target hostname` error.
 
 
-#### Accessing the application
+##### Accessing the application
 
 From the host, reach the app through Traefik with the hostname:
 
 ```sh
 curl -k https://iiq.local/identityiq/login.jsf
 ```
-
-**No port-forward needed.** The compose.yaml already maps the Tomcat connectors to
-the host, so you can reach the app directly:
-
-- **HTTP connector** on `http://localhost:8090/`
-- **HTTPS connector** on `https://localhost:8443/identityiq/login.jsf` (use `-k` to
-  skip verification of the self-signed keystore; the cert is not IP-pinned)
-
-This is the simplest option and avoids privileged-port forwarding entirely.
 
 - `-k` skips certificate verification for convenience; the hostname is still
   validated by the server's SAN.
