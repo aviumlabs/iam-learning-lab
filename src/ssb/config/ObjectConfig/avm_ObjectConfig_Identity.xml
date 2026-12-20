@@ -85,6 +85,6 @@
   <ObjectAttribute displayName="avm_record_date" editMode="ReadOnly" name="recordDate" namedColumn="true" type="string"/>
   <ObjectAttribute displayName="avm_rpa_owner" editMode="ReadOnly" name="rpaOwner" namedColumn="true" type="string"/>
   <ObjectAttribute displayName="avm_rpa_purpose" editMode="ReadOnly" name="rpaPurpose" namedColumn="true" type="string"/>
-  <ObjectAttribute displayName="avm_rpa_environment" editMode="ReadOnly" name="rpaEnvironment" namedColumn="true" type="string"/>
+  <ObjectAttribute displayName="avm_rpa_environment" editMode="ReadOnly" groupFactory="true" name="rpaEnvironment" namedColumn="true" type="string"/>
   <ObjectAttribute displayName="avm_effective_date" editMode="ReadOnly" name="effectiveDate" namedColumn="true" type="string"/>
 </ObjectConfig>
