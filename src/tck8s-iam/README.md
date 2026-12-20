@@ -370,8 +370,10 @@ to stdout.
 
 ```sh
 APP_POD=$(kubectl get pods -n tck8s-iam -l app=tck8s-iam-app -o jsonpath='{.items[0].metadata.name}')
-kubectl exec "$APP_POD" -n tck8s-iam -- /bin/sh -c \
-    "PGPASSFILE=/opt/backup/iiqbuild/.pgpass /opt/backup/verify_installation.sh"
+```
+
+```sh
+kubectl exec "$APP_POD" -n tck8s-iam -- /bin/sh -c "/opt/backup/verify_installation.sh"
 ```
 
 Expected output (all checks PASS):
@@ -385,20 +387,50 @@ PGPASSFILE: /opt/backup/iiqbuild/.pgpass
 REPORT_FILE: /opt/backup/iiq-init-verify-result.txt
 ===================================================================
 
+===================================================================
 CHECK: spadmin identity exists
 -------------------------------------------------------------------
 PASS: spadmin identity exists
       spadmin
 
+===================================================================
+CHECK: spadmin password is populated
+-------------------------------------------------------------------
+PASS: spadmin password is populated
+      xxx 
+
+===================================================================
 CHECK: spt_object_config table exists
 -------------------------------------------------------------------
-PASS: spt_object_config table exists (spt_object_config)
+PASS: spt_object_config table exists
+      Table spt_object_config exists (spt_object_config)
       Columns: 10
-...
+
+===================================================================
+CHECK: spt_custom table exists
+-------------------------------------------------------------------
+PASS: spt_custom table exists
+      Table spt_custom exists (spt_custom)
+      Columns: 10
+
+===================================================================
+CHECK: spt_service_definition table exists
+-------------------------------------------------------------------
+PASS: spt_service_definition table exists
+      Table spt_service_definition exists (spt_service_definition)
+      Columns: 12
+
+===================================================================
+CHECK: spt_task_definition table exists
+-------------------------------------------------------------------
+PASS: spt_task_definition table exists
+      Table spt_task_definition exists (spt_task_definition)
+      Columns: 27
+
 ===================================================================
  SUMMARY
 ===================================================================
-  PASSED: 5
+  PASSED: 6 
   FAILED: 0
 ===================================================================
 RESULT: INSTALLATION VERIFICATION PASSED
