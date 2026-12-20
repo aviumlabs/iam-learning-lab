@@ -212,8 +212,8 @@ and reporting.
 | Service Date          | serviceDate           | Y              | Y           | N                 |
 | Record Date           | recordDate            | Y              | Y           | N                 |
 | Owner (rpaOwner)      | rpaOwner              | N              | N           | Y                 |
-| Purpose (rpaPurpose)  | rpa_purpose           | N              | N           | N                 |
-| Environment (rpaEnvironment) | rpa_environment | N              | N           | N                 |
+| Purpose (rpaPurpose)  | rpaPurpose            | N              | N           | N                 |
+| Environment (rpaEnvironment) | rpaEnvironment | N              | N           | N                 |
 | Effective Date        | effectiveDate         | Y              | Y           | N                 |
 
 
@@ -254,7 +254,7 @@ steps will build and deploy the updated IdentityIQ war and extend the
 Identity schema. 
 
 ```PowerShell
-cd `z:\path\to\iam-learning-lab\src\scripts`
+cd `z:\path\to\iam-learning-lab\src\tcwindows-iam`
 ```
 
 Import the Aviumlabs-Iiq module:  
@@ -411,7 +411,7 @@ Run a new deploy and test that the changes have been captured and are
 deployed correctly.
 
 ```PowerShell
-cd `z:\path\to\iam-learning-lab\src\scripts`
+cd `z:\path\to\iam-learning-lab\src\tcwindows-iam`
 ```
 
 Import the Aviumlabs-Iiq module:  

@@ -228,7 +228,7 @@ Set-ExecutionPolicy -ExecutionPolicy Bypass -Scope CurrentUser -Force
 The `Shared Folder` is typically mounted on the Z: drive in the Windows 
 VirtualBox VM  
 ```PowerShell
-cd `z:\path\to\iam-learning-lab\src\scripts`
+cd `z:\path\to\iam-learning-lab\src\tcwindows-iam`
 ```
 
 :Import the Aviumlabs-Packages module:     
